@@ -35,3 +35,10 @@ secrets.json
 *.keystore
 .npmrc
 .pypirc
+
+# --- Node.js / Next.js build output and dependencies (M0a) ---
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
