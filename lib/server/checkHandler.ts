@@ -10,7 +10,8 @@ import { inputRef } from "../pipeline/checks/common";
 import { MAX_INPUT_CHARS } from "../pipeline/normalize";
 import { buildReport } from "../pipeline/respond";
 import type { AnalysisResult } from "../pipeline/types";
-import { sealCheckToken } from "../security/checkToken";
+import { MAX_TOKEN_CHARS, sealCheckToken } from "../security/checkToken";
+import { readStreamCapped } from "../security/readCapped";
 import { redact } from "../security/redact";
 import { resolveConfirmation } from "./confirmFlow";
 import { rateLimit } from "./rateLimit";
@@ -25,7 +26,7 @@ export const CheckRequest = z.object({
 });
 
 export const ConfirmRequest = z.object({
-  token: z.string().min(1).max(48_000),
+  token: z.string().min(1).max(MAX_TOKEN_CHARS),
   answer: z.enum(["yes", "no", "skip"]),
   /** Values typed after "No" (§6.3a.4). */
   corrections: z.array(z.string().trim().min(1).max(200)).max(MAX_CORRECTIONS).optional(),
@@ -45,43 +46,32 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
+export type ProxyTrust = "vercel" | "proxy" | "none";
+
+const defaultProxyTrust = (): ProxyTrust => (process.env.VERCEL === "1" ? "vercel" : process.env.TRUST_PROXY_HEADERS === "1" ? "proxy" : "none");
+
 /**
- * Rate-limit identity. Forwarding headers are client-controlled unless a trusted proxy
- * overwrites them. Vercel does ("Vercel overwrites this header and does not forward external
- * IPs to prevent IP spoofing", vercel.com/docs/headers/request-headers), so they are trusted
- * only on Vercel or when TRUST_PROXY_HEADERS=1. Otherwise all clients share one bucket.
+ * Rate-limit identity. Forwarding headers are client-controlled unless a trusted proxy sets them.
+ * - "vercel": Vercel overwrites x-forwarded-for ("does not forward external IPs to prevent IP
+ *   spoofing", vercel.com/docs/headers/request-headers), so its single value is the client.
+ * - "proxy" (TRUST_PROXY_HEADERS=1): a generic reverse proxy APPENDS the client IP, so only the
+ *   right-most entry is trustworthy; anything to its left was sent by the client.
+ * - "none": all clients share one bucket.
  */
-export function clientKey(req: Request, trustProxyHeaders = process.env.VERCEL === "1" || process.env.TRUST_PROXY_HEADERS === "1"): string {
-  if (!trustProxyHeaders) return "untrusted-client";
-  const ip = (req.headers.get("x-vercel-forwarded-for") ?? req.headers.get("x-forwarded-for"))?.split(",")[0]?.trim();
-  return ip || req.headers.get("x-real-ip")?.trim() || "unknown";
+export function clientKey(req: Request, trust: ProxyTrust = defaultProxyTrust()): string {
+  if (trust === "none") return "untrusted-client";
+  const header = trust === "vercel" ? (req.headers.get("x-vercel-forwarded-for") ?? req.headers.get("x-forwarded-for")) : req.headers.get("x-forwarded-for");
+  const parts = (header ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+  const ip = trust === "vercel" ? parts[0] : parts.at(-1);
+  return ip || (trust === "vercel" ? req.headers.get("x-real-ip")?.trim() : undefined) || "unknown";
 }
 
 /** Read a request body as bytes, refusing more than maxBytes without buffering it first. */
 export async function readBodyBytesCapped(req: Request, maxBytes: number): Promise<{ ok: true; bytes: Uint8Array } | { ok: false }> {
   const declared = Number(req.headers.get("content-length") ?? "");
   if (Number.isFinite(declared) && declared > maxBytes) return { ok: false };
-  if (!req.body) return { ok: true, bytes: new Uint8Array() };
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      return { ok: false };
-    }
-    chunks.push(value);
-  }
-  const buf = new Uint8Array(total);
-  let off = 0;
-  for (const c of chunks) {
-    buf.set(c, off);
-    off += c.byteLength;
-  }
-  return { ok: true, bytes: buf };
+  const bytes = await readStreamCapped(req.body, maxBytes);
+  return bytes ? { ok: true, bytes } : { ok: false };
 }
 
 /** Read a request body as UTF-8 text with the same cap. */
@@ -172,15 +162,22 @@ async function handleImage(req: Request, deps: AnalyzeDeps, opts: CheckOptions, 
 
   const pending = result.pendingConfirmation ?? [];
   let confirm: Record<string, unknown> | undefined;
+  let confirmUnavailable = pending.length > 0 && !opts.confirm;
   if (pending.length && opts.confirm) {
-    const token = sealCheckToken({ text: vision.text, lang: lang.lang, pending: pending.map(inputRef) }, opts.confirm.key, opts.confirm.ttlSeconds);
-    confirm = { token, values: pending.map((i) => ({ kind: i.kind, value: redact(i.value) })), expiresInSeconds: opts.confirm.ttlSeconds };
+    try {
+      const token = sealCheckToken({ text: vision.text, lang: lang.lang, pending: pending.map(inputRef) }, opts.confirm.key, opts.confirm.ttlSeconds);
+      confirm = { token, values: pending.map((i) => ({ kind: i.kind, value: redact(i.value) })), expiresInSeconds: opts.confirm.ttlSeconds };
+    } catch (e) {
+      // Values too long or too many to carry: reply with the unconfirmed (capped) verdict instead.
+      console.log(JSON.stringify({ event: "confirm_not_asked", reason: e instanceof Error ? e.name : "unknown" }));
+      confirmUnavailable = true;
+    }
   }
   // What we read, shown back to the user (redacted): the honesty feature, never a verdict input.
   return verdictResponse(result, "image", lang.lang, started, {
     readText: redact(vision.text).slice(0, 1000),
     confirm,
-    confirmUnavailable: pending.length > 0 && !opts.confirm,
+    confirmUnavailable,
   });
 }
 

@@ -4,7 +4,7 @@ import { luhnValid, redact, verhoeffValid } from "../lib/security/redact";
 import { resolveRedirects } from "../lib/pipeline/checks/network";
 import { fakeHop, inp, NOW } from "./helpers";
 import { clientKey, readBodyCapped } from "../lib/server/checkHandler";
-import { decodeTokenKey, openCheckToken, sealCheckToken } from "../lib/security/checkToken";
+import { decodeTokenKey, MAX_TOKEN_CHARS, openCheckToken, sealCheckToken, TokenPayloadError } from "../lib/security/checkToken";
 
 describe("SSRF guards (§10)", () => {
   it.each(["127.0.0.1", "10.1.2.3", "172.16.5.4", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "::1", "::", "fc00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "64:ff9b::10.0.0.1"])(
@@ -31,11 +31,18 @@ describe("SSRF guards (§10)", () => {
     expect(out.result.evidence).toEqual([]);
   });
 
-  it("stops after 5 redirects", async () => {
+  it("follows at most 5 redirects (§6.3); a 6th makes the chain unresolved, never a 'final' unfetched URL", async () => {
     const map: Record<string, string> = {};
     for (let i = 0; i < 8; i++) map[`https://a${i}.test/`] = `https://a${i + 1}.test/`;
-    const out = await resolveRedirects(inp({ value: "https://a0.test/" }), fakeHop(map), NOW.toISOString());
-    expect(out.finalUrl).toBe("https://a5.test/");
+    const fetched: string[] = [];
+    const hop = fakeHop(map);
+    const out = await resolveRedirects(inp({ value: "https://a0.test/" }), async (u) => (fetched.push(u), hop(u)), NOW.toISOString());
+    expect(out.finalUrl).toBeUndefined();
+    expect(out.result.errorCode).toBe("TOO_MANY_REDIRECTS");
+    expect(fetched).toEqual(["https://a0.test/", "https://a1.test/", "https://a2.test/", "https://a3.test/", "https://a4.test/", "https://a5.test/"]);
+    // exactly 5 redirects still resolve
+    const five = await resolveRedirects(inp({ value: "https://a3.test/" }), fakeHop({ ...map, "https://a8.test/": "" }), NOW.toISOString());
+    expect(five.finalUrl).toBe("https://a8.test/");
   });
 });
 
@@ -74,9 +81,9 @@ describe("abuse limits (security review 2026-11-28)", () => {
   });
   it("forwarding headers are trusted only behind a trusted proxy (Vercel overwrites them)", () => {
     const req = new Request("https://x.test/api/check", { headers: { "x-forwarded-for": "6.6.6.6, 1.2.3.4", "x-vercel-forwarded-for": "9.9.9.9" } });
-    expect(clientKey(req, false)).toBe("untrusted-client");
-    expect(clientKey(req, true)).toBe("9.9.9.9");
-    expect(clientKey(new Request("https://x.test/", { headers: { "x-forwarded-for": "1.2.3.4, 5.6.7.8" } }), true)).toBe("1.2.3.4");
+    expect(clientKey(req, "none")).toBe("untrusted-client");
+    expect(clientKey(req, "vercel")).toBe("9.9.9.9");
+    expect(clientKey(new Request("https://x.test/", { headers: { "x-forwarded-for": "1.2.3.4" } }), "vercel")).toBe("1.2.3.4");
   });
   it("oversized bodies are refused from Content-Length or while streaming, before buffering", async () => {
     const big = new Request("https://x.test/", { method: "POST", headers: { "content-length": "10000000" }, body: "x" });
@@ -114,6 +121,19 @@ describe("confirm token (AES-256-GCM, stateless)", () => {
     expect(openCheckToken(b.toString("base64url"), key, 1_000_000)).toEqual({ ok: false, code: "TOKEN_INVALID" });
     expect(openCheckToken(t, Buffer.alloc(32, 8), 1_000_000)).toEqual({ ok: false, code: "TOKEN_INVALID" });
     for (const junk of ["", "a", "!!!", "x".repeat(50_000)]) expect(openCheckToken(junk, key).ok).toBe(false);
+  });
+  it("sealing refuses payloads that could not be opened (field bounds and total token size)", () => {
+    expect(() => sealCheckToken({ text: "x", pending: [] }, key, 600)).toThrow(TokenPayloadError);
+    expect(() => sealCheckToken({ text: "x", pending: ["u:" + "a".repeat(2200)] }, key, 600)).toThrow(TokenPayloadError);
+    expect(() => sealCheckToken({ text: "x", pending: Array.from({ length: 21 }, (_, i) => `u:${i}`) }, key, 600)).toThrow(TokenPayloadError);
+    // Every field within bounds but the whole token too big (Tamil text is 3 bytes per character).
+    const big = { text: "த".repeat(8000), supplement: "த".repeat(1000), pending: Array.from({ length: 20 }, (_, i) => `url:https://x.example/${i}${"a".repeat(2000)}`) };
+    expect(() => sealCheckToken(big, key, 600)).toThrow(TokenPayloadError);
+    // Whatever seals, opens.
+    // A long but realistic screenshot: 2,000 Tamil characters, a caption and 5 long URLs.
+    const ok = sealCheckToken({ text: "த".repeat(2000), supplement: "த".repeat(300), pending: big.pending.slice(0, 5) }, key, 600);
+    expect(ok.length).toBeLessThanOrEqual(MAX_TOKEN_CHARS);
+    expect(openCheckToken(ok, key).ok).toBe(true);
   });
   it("keys shorter than 32 bytes are refused", () => {
     expect(decodeTokenKey(Buffer.alloc(16).toString("base64"))).toBeNull();

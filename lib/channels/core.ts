@@ -165,7 +165,10 @@ export async function handleIncoming(msg: Incoming, d: CoreDeps): Promise<Outgoi
   if (msg.kind === "image") {
     if (!limited()) return [{ text: t(lang, "chat.rateLimited") }];
     if (d.vision.length === 0) return [{ text: t(lang, "chat.imageUnavailable") }];
-    const media = await d.fetchMedia(msg).catch(() => null);
+    const media = await d.fetchMedia(msg).catch((e: unknown) => {
+      log({ event: "media_fetch_failed", channel: msg.channel, error: e instanceof Error ? e.name : "unknown" });
+      return null;
+    });
     if (!media) return [{ text: t(lang, "chat.imageUnreadable") }];
     const vision = await transcribeImage(media.bytes, media.mimeType ?? msg.mimeType, d.vision);
     if (!vision.ok) {
@@ -174,15 +177,22 @@ export async function handleIncoming(msg: Incoming, d: CoreDeps): Promise<Outgoi
     }
     let result: AnalysisResult;
     try {
-      result = await analyze({ text: vision.text, origin: "ocr", language: session?.lang }, d.analyze);
+      result = await analyze({ text: vision.text, origin: "ocr", supplementText: msg.caption, language: session?.lang }, d.analyze);
     } catch {
       log({ event: "check_failed", channel: msg.channel });
       return [{ text: t(lang, "chat.error") }];
     }
     const replyLang = session?.lang ?? result.language;
     const pending = result.pendingConfirmation ?? [];
+    let token: string | undefined;
     if (pending.length && d.confirm && !result.emergency) {
-      const token = sealCheckToken({ text: vision.text, lang: replyLang, pending: pending.map(inputRef) }, d.confirm.key, d.confirm.ttlSeconds);
+      try {
+        token = sealCheckToken({ text: vision.text, supplement: msg.caption?.slice(0, 1000), lang: replyLang, pending: pending.map(inputRef) }, d.confirm.key, d.confirm.ttlSeconds);
+      } catch (e) {
+        log({ event: "confirm_not_asked", reason: e instanceof Error ? e.name : "unknown" }); // reply with the unconfirmed verdict
+      }
+    }
+    if (token && d.confirm) {
       const report = buildReport(result, replyLang);
       await saveSession(d, key, session, { pendingToken: token, awaitingCorrection: false, more: renderMore(report, replyLang) });
       log({ event: "confirm_asked", values: pending.length });
@@ -220,7 +230,10 @@ export async function handleIncoming(msg: Incoming, d: CoreDeps): Promise<Outgoi
   async function answer(kind: ConfirmAnswer, corrections: string[] | undefined): Promise<Outgoing[]> {
     if (!session?.pendingToken || !d.confirm) return [{ text: t(lang, "chat.confirmExpired") }];
     if (!limited()) return [{ text: t(lang, "chat.rateLimited") }];
-    const outcome = await resolveConfirmation(session.pendingToken, kind, corrections, d.analyze, d.confirm.key).catch(() => null);
+    const outcome = await resolveConfirmation(session.pendingToken, kind, corrections, d.analyze, d.confirm.key).catch((e: unknown) => {
+      log({ event: "confirm_failed", channel: msg.channel, error: e instanceof Error ? e.name : "unknown" });
+      return null;
+    });
     if (!outcome) return [{ text: t(lang, "chat.error") }];
     if (!outcome.ok) {
       await saveSession(d, key, session, { pendingToken: undefined, awaitingCorrection: undefined });

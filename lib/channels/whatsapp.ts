@@ -8,6 +8,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { readStreamCapped } from "../security/readCapped";
 import type { Button, Incoming, Outgoing } from "./types";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -177,25 +178,7 @@ export class WhatsAppClient {
     if (Number(info.file_size ?? 0) > maxBytes) return null;
     const res = await this.fetchImpl(u.toString(), { headers: this.auth(), redirect: "error", signal: AbortSignal.timeout(15_000) });
     if (!res.ok || !res.body) return null;
-    const reader = res.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxBytes) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-    const bytes = new Uint8Array(total);
-    let off = 0;
-    for (const c of chunks) {
-      bytes.set(c, off);
-      off += c.byteLength;
-    }
-    return { bytes, mimeType: info.mime_type };
+    const bytes = await readStreamCapped(res.body, maxBytes);
+    return bytes ? { bytes, mimeType: info.mime_type } : null;
   }
 }

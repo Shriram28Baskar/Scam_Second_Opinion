@@ -18,7 +18,7 @@ export async function resolveConfirmation(token: string, answer: ConfirmAnswer, 
   const state: Confirmation = answer === "yes" ? "CONFIRMED" : answer === "no" ? "REJECTED" : "TIMED_OUT";
   const confirmations = Object.fromEntries(opened.payload.pending.map((ref) => [ref, state]));
   const result = await analyze(
-    { text: opened.payload.text, origin: "ocr", confirmations, corrections: answer === "no" ? corrections : undefined, language: opened.payload.lang },
+    { text: opened.payload.text, origin: "ocr", supplementText: opened.payload.supplement, confirmations, corrections: answer === "no" ? corrections : undefined, language: opened.payload.lang },
     deps,
   );
   return { ok: true, result, text: opened.payload.text, lang: opened.payload.lang };

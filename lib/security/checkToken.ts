@@ -8,13 +8,17 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { z } from "zod";
 
 const AAD = Buffer.from("ssop-check-token-v1");
+/** Largest token accepted anywhere (opening, the confirm API, chat session storage). */
+export const MAX_TOKEN_CHARS = 48_000;
 
 export const CheckTokenPayload = z.object({
   v: z.literal(1),
   text: z.string().max(8000),
   lang: z.enum(["en", "hi", "ta"]).optional(),
-  /** inputRef()s of the values the user is asked to confirm. */
-  pending: z.array(z.string().max(600)).max(20),
+  /** Text typed next to the image (caption), analysed as message_text. */
+  supplement: z.string().max(1000).optional(),
+  /** inputRef()s of the values the user is asked to confirm. URLs can legitimately be ~2,000 chars. */
+  pending: z.array(z.string().max(2100)).min(1).max(20),
   iat: z.number().int(),
   exp: z.number().int(),
 });
@@ -25,20 +29,31 @@ export function decodeTokenKey(b64: string): Buffer | null {
   return key.length >= 32 ? key.subarray(0, 32) : null;
 }
 
+export class TokenPayloadError extends Error {
+  constructor() {
+    super("confirm token payload out of bounds");
+  }
+}
+
+/** Seal a token. Validates with the SAME schema openCheckToken uses, so an issued token always opens. */
 export function sealCheckToken(data: Omit<CheckTokenPayload, "v" | "iat" | "exp">, key: Buffer, ttlSeconds: number, nowMs = Date.now()): string {
   const iat = Math.floor(nowMs / 1000);
-  const payload: CheckTokenPayload = { v: 1, ...data, iat, exp: iat + ttlSeconds };
+  const parsed = CheckTokenPayload.safeParse({ v: 1, ...data, iat, exp: iat + ttlSeconds });
+  if (!parsed.success) throw new TokenPayloadError();
+  const payload = parsed.data;
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(AAD);
   const ct = Buffer.concat([cipher.update(JSON.stringify(payload), "utf8"), cipher.final()]);
-  return Buffer.concat([iv, ct, cipher.getAuthTag()]).toString("base64url");
+  const token = Buffer.concat([iv, ct, cipher.getAuthTag()]).toString("base64url");
+  if (token.length > MAX_TOKEN_CHARS) throw new TokenPayloadError(); // would be refused when opened
+  return token;
 }
 
 export type OpenResult = { ok: true; payload: CheckTokenPayload } | { ok: false; code: "TOKEN_INVALID" | "TOKEN_EXPIRED" };
 
 export function openCheckToken(token: string, key: Buffer, nowMs = Date.now()): OpenResult {
-  if (typeof token !== "string" || token.length > 48_000 || !/^[A-Za-z0-9_-]+$/.test(token)) return { ok: false, code: "TOKEN_INVALID" };
+  if (typeof token !== "string" || token.length > MAX_TOKEN_CHARS || !/^[A-Za-z0-9_-]+$/.test(token)) return { ok: false, code: "TOKEN_INVALID" };
   const buf = Buffer.from(token, "base64url");
   if (buf.length < 12 + 16 + 2) return { ok: false, code: "TOKEN_INVALID" };
   let json: string;

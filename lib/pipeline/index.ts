@@ -32,6 +32,11 @@ export interface AnalyzeInput {
    * the same deterministic extractors with origin `user_typed_correction`. Add-only (P5).
    */
   corrections?: string[];
+  /**
+   * Text the user typed next to a screenshot or voice note (a caption). Analysed with origin
+   * message_text alongside the model-read text, so its links and numbers need no confirmation. Add-only.
+   */
+  supplementText?: string;
   /** Reply-language preference; defaults to the detected language. */
   language?: Language;
 }
@@ -91,17 +96,21 @@ export function evaluate(raw: CheckResult[], tactics: Tactic[], llm: LlmSummary 
   return { ...fused, checks, coverage, contradictions };
 }
 
-function withConfirmation(results: CheckResult[], refs: Set<string>): CheckResult[] {
-  return results.map((r) => (refs.has(inputRef(r.input)) ? { ...r, input: { ...r.input, confirmation: "CONFIRMED" as const } } : r));
+function withConfirmation(results: CheckResult[], refs: Set<string>, refOf: (i: InputValue) => string = inputRef): CheckResult[] {
+  return results.map((r) => (refs.has(refOf(r.input)) ? { ...r, input: { ...r.input, confirmation: "CONFIRMED" as const } } : r));
 }
 
 export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<AnalysisResult> {
   const at = (deps.now ? deps.now() : new Date()).toISOString();
   const origin = req.origin ?? "message_text";
-  const text = normalizeText(req.text);
+  const supplement = req.supplementText ? normalizeText(req.supplementText).slice(0, 1000) : "";
+  // Keyword rules, claims and the LLM see both texts; extracted values keep their own origin.
+  const text = supplement ? `${normalizeText(req.text)}\n${supplement}` : normalizeText(req.text);
+  const modelReadText = normalizeText(req.text);
   const language = req.language ?? detectLanguage(text).language;
 
-  const extraction = extractEntities(text, origin);
+  const extraction = extractEntities(modelReadText, origin);
+  const supplementInputs = supplement ? extractEntities(supplement, "message_text").inputs : [];
   const typed = (req.corrections ?? [])
     .slice(0, MAX_CORRECTIONS)
     .flatMap((t) => extractEntities(normalizeText(t).slice(0, 500), "user_typed_correction").inputs);
@@ -110,6 +119,7 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
       const c = req.confirmations?.[inputRef(i)];
       return c ? { ...i, confirmation: c } : i;
     }),
+    ...supplementInputs,
     ...typed,
   ];
   // "No" to a confirm question: checks on that value still run (so they stay required and coverage
@@ -123,9 +133,19 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
   // Redirects first: downstream URL checks run on the final URL (§6.3).
   const rawUrls = inputs.filter((i) => i.kind === "url");
   const redirects = await Promise.all(rawUrls.map((u) => resolveRedirects(u, deps.hop, at)));
-  const urls: InputValue[] = redirects.map((r, i) => (r.finalUrl ? { ...rawUrls[i], value: r.finalUrl } : rawUrls[i]));
-  const unresolvedShort = new Set(redirects.flatMap((r, i) => (r.shortenerUnresolved ? [inputRef(urls[i])] : [])));
-  const resolvedFrom = new Map(redirects.flatMap((r, i) => (r.finalUrl ? [[inputRef(urls[i]), rawUrls[i].value] as const] : [])));
+  const finals: InputValue[] = redirects.map((r, i) => (r.finalUrl ? { ...rawUrls[i], value: r.finalUrl } : rawUrls[i]));
+  // URL checks run on the final URL AND on the URL actually sent when it redirected: a cloaking site
+  // can redirect our fetcher to the real bank while serving victims a phishing page (raise-only).
+  const redirectedOriginals = rawUrls.filter((_, i) => !!redirects[i].finalUrl);
+  const urls: InputValue[] = [...finals, ...redirectedOriginals];
+  const unresolvedShort = new Set(redirects.flatMap((r, i) => (r.shortenerUnresolved ? [inputRef(finals[i])] : [])));
+  const resolvedFrom = new Map(redirects.flatMap((r, i) => (r.finalUrl ? [[inputRef(finals[i]), rawUrls[i].value] as const] : [])));
+  /** The ref of the value the user saw: a final URL maps back to the URL in the message. */
+  const sourceRefOf = (i: InputValue) => {
+    const ref = inputRef(i);
+    const from = resolvedFrom.get(ref);
+    return from !== undefined ? `url:${from}` : ref;
+  };
 
   const regNos = inputs.filter((i) => i.kind === "sebi_reg_no");
   const [domainAge, safeBrowsing, tactic] = await Promise.all([
@@ -170,9 +190,9 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
   let pendingConfirmation: InputValue[] | undefined;
   if (pendingInputs.length) {
     const refs = new Set(pendingInputs.map(inputRef));
-    const confirmed = evaluate(withConfirmation(rawFull, refs), tactic.tactics, tactic.llm);
+    const confirmed = evaluate(withConfirmation(rawFull, refs, sourceRefOf), tactic.tactics, tactic.llm);
     if (confirmed.verdict !== full.verdict) {
-      const affecting = new Set(full.checks.filter((c) => c.valueSensitive && refs.has(inputRef(c.input))).map((c) => inputRef(c.input)));
+      const affecting = new Set(full.checks.filter((c) => c.valueSensitive && refs.has(sourceRefOf(c.input))).map((c) => sourceRefOf(c.input)));
       pendingConfirmation = pendingInputs.filter((i) => affecting.has(inputRef(i)));
     }
   }

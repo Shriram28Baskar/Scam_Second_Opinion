@@ -6,6 +6,7 @@
 
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { readStreamCapped } from "../security/readCapped";
 import type { Incoming, Outgoing } from "./types";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -117,7 +118,7 @@ export class TelegramClient {
     if ((info.result?.file_size ?? 0) > maxBytes) return null;
     const file = await this.fetchImpl(`https://api.telegram.org/file/bot${this.botToken}/${path}`, { redirect: "error", signal: AbortSignal.timeout(15_000) });
     if (!file.ok) return null;
-    const buf = new Uint8Array(await file.arrayBuffer());
-    return buf.byteLength > maxBytes ? null : { bytes: buf };
+    const bytes = await readStreamCapped(file.body, maxBytes); // file_size is optional: cap while streaming
+    return bytes ? { bytes } : null;
   }
 }

@@ -34,6 +34,15 @@ describe("i18n completeness (§12.4)", () => {
     }
   });
 
+  it("user-visible source names and web UI copy never say 'safe' (spec §6.5)", () => {
+    const sources = JSON.parse(readFileSync(new URL("../data/registries/sources.json", import.meta.url), "utf8")).sources as Record<string, { name: string }>;
+    for (const [id, s] of Object.entries(sources)) expect(s.name.replace(/Safe Browsing/g, ""), id).not.toMatch(/\bsafe\b/i);
+    for (const f of ["../app/Checker.tsx", "../app/page.tsx", "../app/layout.tsx"]) {
+      const src = readFileSync(new URL(f, import.meta.url), "utf8").replace(/Safe Browsing/g, "");
+      expect(src, f).not.toMatch(/\bsafe\b/i);
+    }
+  });
+
   it("never uses the word 'safe' (except the product name Google Safe Browsing)", () => {
     for (const lang of LANGUAGES) {
       for (const [k, v] of Object.entries(DICTIONARIES[lang])) {

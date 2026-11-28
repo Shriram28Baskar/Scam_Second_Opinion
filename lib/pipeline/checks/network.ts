@@ -239,19 +239,23 @@ export async function resolveRedirects(u: InputValue, hop: HopFetcher, checkedAt
   const chain: string[] = [u.value];
   let current = u.value;
   try {
-    for (let i = 0; i < MAX_REDIRECTS; i++) {
+    let settled = false; // the last fetched response was not a redirect
+    for (let i = 0; i <= MAX_REDIRECTS; i++) {
       const policy = urlPolicyError(current);
       if (policy) throw new Error(policy);
       const res = await withinBudget(hop(current), budgetMs - (Date.now() - startedAt));
       if (res.status >= 300 && res.status < 400 && res.location) {
+        if (i === MAX_REDIRECTS) break; // one more redirect than allowed: never treat an unfetched URL as final
         const next = normalizeUrl(new URL(res.location, current).toString());
         if (!next) throw new Error("INVALID_REDIRECT");
         chain.push(next);
         current = next;
         continue;
       }
+      settled = true;
       break;
     }
+    if (!settled) throw new Error("TOO_MANY_REDIRECTS");
   } catch (e) {
     const code = e instanceof Error && /^[A-Z_]+$/.test(e.message) ? e.message : "TRANSPORT_ERROR";
     return { result: result("redirect_resolver", NETWORK_VERSION, u, "ERROR", { valueSensitive: true, source: failSource("TRANSPORT_ERROR"), errorCode: code }), shortenerUnresolved: short };

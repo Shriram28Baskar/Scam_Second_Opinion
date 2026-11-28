@@ -58,6 +58,10 @@ function v6Blocked(raw: string): boolean {
   if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10 link local
   if ((g[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
   if (g[0] === 0x2001 && g[1] === 0x0db8) return true; // documentation
+  if (g.slice(0, 6).every((x) => x === 0)) return true; // ::/96 IPv4-compatible (deprecated): embeds IPv4, never needed
+  if (g[0] === 0x0100 && g.slice(1, 4).every((x) => x === 0)) return true; // 100::/64 discard-only
+  if (g[0] === 0x2001 && g[1] === 0x0000) return true; // 2001::/32 Teredo: obfuscated IPv4 inside
+  if (g[0] === 0x2002) return v4Blocked(`${g[1] >>> 8}.${g[1] & 0xff}.${g[2] >>> 8}.${g[2] & 0xff}`); // 2002::/16 6to4
   const mapped = g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff; // ::ffff:a.b.c.d
   const nat64 = g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0); // 64:ff9b::/96
   if (mapped || nat64) {

@@ -94,7 +94,7 @@
       "research_notes": "v5 hashes:search (GET https://safebrowsing.googleapis.com/v5/hashes:search, 4-byte hash prefixes) is the privacy-preserving path; v4 Lookup is used for simplicity. Google docs say the API is for non-commercial use (Web Risk for commercial)."
     },
     "redirect_resolver": {
-      "name": "Redirect resolver (our SSRF-safe fetcher)",
+      "name": "Redirect resolver (our own link checker)",
       "source_url": null,
       "official_hosts": [],
       "tier": "AUTHORITATIVE_THIRD_PARTY",
