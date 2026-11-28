@@ -1,0 +1,8 @@
+{
+  "note": "Phrases that ask the reader to install an app from a link rather than the Play Store (§6.3 sideload_app, keyword variant; not value-sensitive). hi/ta drafts, native review pending.",
+  "phrases": {
+    "en": ["download our app", "download the app from this link", "install our app", "install this app", "install the app from", "download apk", "install apk", "app link", "not on play store", "not available on play store", "allow unknown sources", "install from unknown sources"],
+    "hi": ["ऐप डाउनलोड करें", "ऐप इंस्टॉल करें", "लिंक से ऐप", "एपीके"],
+    "ta": ["செயலியை பதிவிறக்கவும்", "செயலியை நிறுவவும்", "ஏபிகே"]
+  }
+}

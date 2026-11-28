@@ -1,0 +1,81 @@
+# Build status (2026-11-28)
+
+## What works now
+
+- **Web checker** at `/`: paste a message, link or number and get a verdict,
+  reasons, one action and a "Tell me more" panel listing every check, its
+  source and anything it couldn't check. The replies come in en/hi/ta.
+- **API**: `POST /api/check` `{ text, language? }` and `GET /api/status`
+  (which integrations are configured, as booleans only).
+- **Pipeline** (`lib/pipeline`): normalisation, en/hi/ta and code-mix
+  detection, regex extraction (URLs, phones, UPI, SEBI numbers, amounts,
+  APKs), claim establishment, the check suite, provenance caps, coverage,
+  contradictions, fusion (FLOOR / MODEL_ADJUSTED / FLOOR₀), emergency
+  detection and the OCR confirm-question decision.
+- **Checks**:
+
+  | Check | Status |
+  |---|---|
+  | `otp_request` | ✅ live |
+  | `remote_access_request` | ✅ live |
+  | `sideload_app` | ✅ live |
+  | `phone_origin` | ✅ live |
+  | `upi_valid_rule` | ✅ live; capped until the rule basis is verified |
+  | `fake_gov_domain` | ✅ live; capped until the rule basis is verified |
+  | `lookalike_domain` | ✅ live; capped until the rows are verified |
+  | `domain_age` (RDAP via the IANA bootstrap) | ✅ live; capped until the source is verified |
+  | `redirect_resolver` (SSRF-safe) | ✅ live |
+  | `safe_browsing` | needs a key |
+  | `tactic_analysis` (Gemini) | needs a key and a model id |
+  | `sebi_register` / `rbi_alert_list` | need Supabase plus ingest |
+
+- **Quality gate**: `npm run check` (typecheck, lint with zero warnings,
+  146 unit tests, production build) passes.
+
+## Owner checklist (≈ 20 minutes, unlocks the strongest demo)
+
+1. **Gemini.** Create a key at aistudio.google.com/apikey. In `.env.local`,
+   set `GEMINI_API_KEY` and `GEMINI_MODEL_FAST`. Pick the model from the
+   live model list; the project skill suggests `gemini-4-hydrogen`. Then
+   run one real check and confirm `tactic_analysis` shows "nothing found"
+   or "found something", not "couldn't run". The response parser was
+   written from the docs without a live response, so this is the first
+   real test of it.
+2. **Safe Browsing.** Get a Google Cloud API key with the Safe Browsing API
+   enabled → `SAFE_BROWSING_API_KEY`.
+3. **Verify sources** (a person must do this; I did not mark anything
+   verified):
+   - `data/rules/rule_basis.json` → `upi_valid_rule`: read the SEBI circular
+     PDF linked there. If it matches, set `verification_status: "verified"`,
+     `verified_by` and `verified_at`.
+   - `data/registries/brand_domains.json`: confirm each official domain and
+     set `verified_at`, then mark the `brand_domains` entry in
+     `sources.json` as verified.
+   - `sources.json` → `rdap` and `safe_browsing`: confirm the terms and the
+     endpoints.
+   - Run `npm run manifest` after any data edit; a test enforces this.
+4. **Hosted Supabase.** Create a free project in the Mumbai region and put
+   `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`. Never
+   paste keys into chat. Migrations will be applied only with your
+   go-ahead.
+5. **Native review** of `lib/i18n/hi.json` and `lib/i18n/ta.json`
+   (machine-drafted).
+
+## Next build steps (proposed order)
+
+1. Supabase schema plus a `RegistryStore` implementation. Then the SEBI and
+   RBI ingest scripts, following the §6.3a.3 snapshot lifecycle.
+2. Screenshot input through Gemini vision, with the confirm-question UI.
+   The pipeline side (C3, `pendingConfirmation`) is already in place.
+3. WhatsApp webhook (§5): signature check, idempotency, buttons, and the
+   guardian loop with the golden-hour flow.
+4. Eval harness (§12) and README with an architecture diagram and the eval
+   table.
+
+## Not done or not verified
+
+- No live Gemini or Safe Browsing call has been made (no keys yet).
+- No commits or pushes. All work is uncommitted on branch
+  `m0b-implementation` for your review.
+- `supabase/config.jsonc` (from M0b, local Docker) still targets the local
+  stack. It needs revisiting for hosted Supabase.

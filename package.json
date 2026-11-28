@@ -9,6 +9,10 @@
     "lint": "eslint --max-warnings=0 .",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
+    "test:db": "vitest run --config vitest.db.config.mts",
+    "test:pg": "supabase test db",
+    "manifest": "node scripts/build-manifest.mjs",
+    "ingest": "node --env-file-if-exists=.env.local --import ./scripts/ts-hooks.mjs scripts/ingest-registry.mts",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build"
   },
   "engines": {
@@ -27,18 +31,23 @@
     }
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
     "next": "16.4.6",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@next/eslint-plugin-next": "16.4.6",
     "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "eslint": "10.15.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "pg": "8.23.1",
+    "supabase": "3.4.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"

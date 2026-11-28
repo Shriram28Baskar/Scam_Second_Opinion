@@ -1,0 +1,553 @@
+# Scam Second Opinion: implementation plan (v2, 2026-11-28)
+
+> **Resume here.** This file is versioned in the repo. Read §A (what v2 changes and why), §B (open owner
+> decisions) and §C (progress log) first. The v1 plan follows unchanged as §0–§7, and §A overrides it
+> wherever they conflict. The spec `spec/SCAM_SECOND_OPINION_SPEC.md` stays the source of truth.
+
+## A. v2 review: research findings and plan changes
+
+The v1 plan was checked against the spec, the code, and the live primary sources on 2026-11-28.
+Each change says where the evidence came from. **Status:** "adopted" means it follows from the spec or
+from a verified fact. "PROPOSED" means it needs owner approval (see §B).
+
+### A1. The schema must follow spec §8 and §8.1, not the v1 sketch (adopted)
+- **The problem:** v1 §1.2 lists registry statuses `pending_review|active|retired|rejected`.
+  - Spec §6.3a.3 and §8.1 define a different lifecycle: `staged → validated|pending_review|rejected → active → superseded`.
+  - That lifecycle is enforced by `registry_snapshots_guard`, `registry_rows_guard`, no-TRUNCATE triggers and `activate_registry_snapshot()` (stale-baseline and extractor checks).
+  - It also needs `check_registry_snapshots`, the `checks_verdict_ge_floor` constraint, and least-privilege revokes.
+  - Building the v1 sketch would silently drop spec guarantees.
+- **The change:** the migrations implement §8 and §8.1. Splitting them is PROPOSED (B1):
+  - `0001_core.sql`: the §8 tables needed now, namely users (see A2), circles, circle_members, cases, checks, alerts, registry_sebi, registry_rbi_alert, plus `processed_messages` and `rate_limits` (from v1);
+  - `0002_evidence_provenance.sql`: §8.1 sections 0–3 and 6 (registry lifecycle, checks provenance columns and constraints, least privilege), as written in the spec;
+  - `0003_scripts.sql` (Day 6): `vector`, `scam_scripts` with the §8.1 section-4 provenance columns, and the `match_scripts` RPC;
+  - `0004_community.sql` (M7, only if built): §8.1 section 5.
+  The reason: §8.1 `alter`s `scam_scripts` and `indicators`. Creating those tables early just to satisfy it would add unused surface.
+- **Registry ids:** the spec uses `sebi_ia | sebi_ra | sebi_broker | sebi_pms | rbi_alert`. The code uses one `sebi` id.
+  - Each SEBI category is a separate published file, so snapshots must be per category.
+  - Change: `RegistryId` gains the category ids, and the lookup routes by prefix (INA→ia, INH→ra, INZ→broker, INP→pms).
+  - `checkSebiRegister` reads the active snapshot of the matching category.
+  - The prefix-to-category mapping is part of V2 and gets verified against the ingested files.
+
+### A2. WhatsApp identity: business-scoped user IDs (adopted; affects the `users` schema)
+- **Source:** Meta "Business-scoped user IDs" docs and the changelog, read 2026-11-28.
+  - BSUIDs have appeared in webhooks since early April 2026, at `contacts[].user_id` and `messages[].from_user_id`, plus `statuses[].recipient_user_id`.
+  - **`messages[].from` and `contacts[].wa_id` (the phone number) can be omitted.** That happens for users who have a username, unless the business has exchanged messages with that number in the last 30 days or the user is in the business contact book.
+  - Sending to a BSUID uses `recipient` instead of `to`, supported from July 2026. Error 131062 means a BSUID recipient isn't supported for that message type.
+  - A BSUID is regenerated when the user changes their phone number. That arrives as a `system` message (`user_changed_user_id`).
+- **What this changes:**
+  1. `users` is keyed by a **keyed hash** of the BSUID: `HMAC-SHA256(USER_ID_HMAC_KEY, channel:id)`. We never key on the phone number.
+  2. **v1 said "never store the raw id", but replies and guardian alerts need a sendable address.** So `users.channel_address_enc` stores the address (BSUID, or wa_id when there is no BSUID), encrypted in the app with AES-256-GCM under `ADDRESS_ENC_KEY`. Plaintext exists only in memory while sending. This is PROPOSED (B2). The alternative, Supabase Vault, is heavier to use from REST.
+  3. **"Call Amma" (`tel:`) needs the elder's phone number, which the webhook may not include.** Onboarding step 3 (§7.1) asks the elder to share their own number for the guardian's call button, with explicit consent. If they don't, the alert shows no call button. We never guess the number.
+  4. Handle `system.user_changed_user_id` by re-keying the user row.
+  5. Spec §7.4's "registered number" for callbacks becomes the member's **registered channel address** (BSUID). V16, forwarded-sender metadata, is still unknown.
+
+### A3. Supabase keys and project (adopted)
+- **Source:** Supabase docs "Understanding API keys" and "Migrating to publishable and secret API keys".
+  - **Legacy `anon` and `service_role` keys stop working at the end of 2026.** Use a **secret key** (`sb_secret_...`) on the server.
+  - A secret key is sent on the `apikey` header only, which supabase-js does. Secret keys also return 401 when used from a browser User-Agent.
+- **The change:** the env var becomes `SUPABASE_SECRET_KEY`. `lib/env.ts` accepts `SUPABASE_SERVICE_ROLE_KEY` as a deprecated fallback name.
+- `@supabase/supabase-js@2.119.2` is **already a dependency** in `package.json`. v1 §1.3 said to "propose adding it". No new dependency is needed: use it with `auth: { persistSession: false }`, server-only.
+- **There is no Supabase project for this app yet.** The account has two other projects (in ap-southeast-2 and ap-south-1), both INACTIVE. The free plan allows two active projects. The owner creates a new ap-south-1 project. **I will not touch the existing projects.**
+- The new project should be Postgres 17, which satisfies V17 (`hashtextextended`, PG ≥ 11). Confirm with `get_project` once it exists.
+
+### A4. SEBI source (adopted; changes Day 1 order)
+- **Observed 2026-11-28:**
+  - `www.sebi.gov.in` and `siportal.sebi.gov.in` **do not resolve from this dev machine's network**. The local resolver returns SERVFAIL; 8.8.8.8 times out.
+  - The web-fetch tool hit the same DNS failure.
+  - `rbi.org.in` and `bseindia.com` are reachable from here.
+- **Unverified search snippet (tier 3, not evidence):** SEBI's "Recognised Intermediaries" page (`/sebiweb/other/OtherAction.do?doRecognised=yes`) lists IA (count 1045) and RA (count 2218), dated "Sep 25, 2026", with download options. The owner must confirm this in a browser.
+- **The change:** the **primary** SEBI path for Day 1 is `ingest-sebi --file <path>`, run on a file the owner downloads in a browser. Automated download is attempted later from Vercel or another network, never assumed.
+- The SEBI parser's column mapping and the **INA/INH/INZ/INP + 9 digits format (V2)** are finalised only after inspecting a real file. Until then the parser is written against the documented lifecycle and a hand-built fixture **that is labelled synthetic**.
+- **Third-party copies (Scribd, AlgoTest, Apify) are never a source** (tier 3).
+
+### A5. RBI source (adopted)
+- **Source:** `https://rbi.org.in/scripts/Bs_viewcontent.aspx?Id=4235`, HTTP 200, read 2026-11-28.
+  - **The spec's URL `rbi.org.in/en/web/rbi/alert-list` returns 404.**
+  - Heading: "Alert List (Updated as on November 19, 2025)".
+  - An HTML table with columns `Sr. No | Name | Website`, 95 rows.
+  - Some rows have several URLs (row 27, OctaFX), and rows 54–56 and 75 say "Mobile Application" instead of a URL.
+  - Also offered as a PDF (`rbidocs.rbi.org.in/.../ALERTLIST10022023...PDF`).
+  - Disclaimers quoted verbatim: "This list is not exhaustive." and "An entity not appearing in the list should not be assumed to be authorised by the RBI."
+- **The change:**
+  - `ingest-rbi` parses the HTML table, splits multi-URL cells, and stores "Mobile Application" as name-only.
+  - `publisher_as_of` is parsed from the heading, never inferred.
+  - Fixture: the saved page, in a new untrusted-data directory.
+  - `sources.json` `source_url` is set to that URL, still `unverified` until the owner confirms it.
+
+### A6. Freshness will cap the headline demo unless U1 is decided (PROPOSED, B3)
+- Spec §6.3a.3 defines `asOf = publisher_as_of ?? last_retrieved_at`, and FRESH means `checkedAt − asOf ≤ max_age_days`.
+- With today's proposed values:
+  - **RBI:** `publisher_as_of` is 2025-11-19 and `max_age_days` is 30. That is STALE, so C7 caps `RBI_ALERT_LIST_HIT` to STRONG and the verdict is never SCAM.
+  - **SEBI:** the reported date is 2026-09-25 and `max_age_days` is 14. That is STALE, so C6 caps `SEBI_REG_NOT_FOUND` to **MEDIUM**. That destroys the §13 beat-2 headline.
+- The publishers update irregularly. A stale *publisher date* doesn't mean *our copy* is stale, provided we re-downloaded recently and got the same file.
+- **Options:**
+  - (a) Set `max_age_days` from the publisher's observed cadence, e.g. SEBI 120 and RBI 400, and always show the as-of date. That is honest and needs no spec change.
+  - (b) A spec change that measures freshness from `last_retrieved_at` whenever the latest download matched the current file hash.
+- **Recommendation: (a) now.** Record the reasoning in `sources.json` `publisher_cadence_note`.
+
+### A7. Gemini (adopted, plus one PROPOSED privacy decision B4)
+- **Source:** the project skill `gemini-api-dev`, and the AI Studio docs (structured output, API versions, May-2026 breaking changes, image understanding, pricing), read 2026-11-28.
+  - **Endpoint:** `POST https://generativelanguage.googleapis.com/v1beta/interactions` with `x-goog-api-key` is still what the docs show. They also say the Interactions API is GA on `v1`.
+  - **Response:** `{ id, status, steps: [{ type: "model_output", content: [{type:"text", text}] }] }`. `output_text` is **only an SDK helper**.
+    - The legacy `outputs` and `response_mime_type` were **removed on 8 Jun 2026**.
+    - Our `collectText` already reads `steps → model_output → content[].text`. It also accepts `output_text` and `outputs`, which no longer occur and are harmless.
+    - So the parser is probably right. The live call settles it.
+  - **Not confirmed in the docs read:** the request fields `system_instruction` and `store`. The live call in 1.1 must confirm that they are accepted and not silently ignored.
+    - Test: a request with `store:false` should not be retrievable with `GET /interactions/{id}`.
+  - **Image input:** `{type:"image", data:<base64>, mime_type}`. The total inline request is capped at 20 MB. Our 4 MB cap comes from Vercel's 4.5 MB body limit, not Gemini.
+  - **Models:** `gemini-4-hydrogen` is fast and multimodal; `gemini-3.5-flash-lite` is cheapest.
+    - Proposal: `GEMINI_MODEL_FAST=gemini-3.5-flash-lite` for tactics, `GEMINI_MODEL_VISION=gemini-4-hydrogen`, and `GEMINI_MODEL_FALLBACK` set to the other.
+    - These ids come from env only, as the spec requires.
+- **Privacy, found in code.** `lib/pipeline/tactics.ts:111` sends the **unredacted** forwarded text to Gemini. `redact()` is applied only to replies and API output. Forwarded scam messages often hold the elder's OTPs, account numbers and card numbers.
+  - **Change (adopted):** redact OTPs, card, Aadhaar, PAN and account numbers before the LLM call.
+  - Quote verification then runs against the redacted text. A test proves that the tactic quotes still verify.
+  - Registration numbers, URLs and UPI ids are **not** redacted, because the checks need them and they aren't secrets.
+- **Free-tier data use (B4).** On the pricing page, the "Used to improve our products" row says **Yes on the Free tier and No on Paid** for both models.
+  - Real elders' messages should not go through the free tier.
+  - **Recommendation:** enable billing (a paid tier) before any real-user or demo-phone traffic. Use the free tier only for synthetic and eval data. The cost at hackathon volume is a few dollars.
+  - The privacy page (Day 7) must state the provider and tier.
+- **Eval volume:** about 500 items × (the ablation-(a) LLM-only call + the full-pipeline call), plus vision for the screenshot items, comes to roughly 1,200 or more calls.
+  - Free-tier per-model RPM and RPD are **not on the docs page**; they are only shown at aistudio.google.com/rate-limit.
+  - The eval therefore uses a content-hash response cache (§12.1a item 4), a concurrency limit, and retries 429 with backoff.
+
+### A8. Voice (adopted)
+- **Source:** the project skill `speech-to-text` and the Sarvam STT docs, read 2026-11-28.
+  - REST `POST https://api.sarvam.ai/speech-to-text` takes multipart `file` with the `api-subscription-key` header.
+  - It **accepts OGG/Opus directly**, so there is **no ffmpeg or conversion dependency**.
+  - The model is `saaras:v4` (default).
+  - **REST audio is capped at 30 s.** The Batch API (up to 2 h) is asynchronous and too slow for a chat reply.
+- **The change:**
+  - Voice notes of 30 s or less go to Sarvam REST.
+  - Longer notes, or a Sarvam failure, go to Gemini audio understanding (`gemini-3.5-transcribe` or the vision model). That is the spec §4.1 primary anyway.
+  - The transcript keeps `origin: "stt"`, so C3 and the confirm question apply.
+- **`keyterms` (v4 only):** pass **generic** domain terms only (SEBI, RBI, UPI, CBI, AnyDesk, OTP). **Never demo- or eval-specific values**, because that would game V11 and the eval.
+
+### A9. Things v1 missed (adopted unless marked)
+- **Guardian 24-hour window:** a guardian who hasn't messaged the bot in 24 h can only get a **template**.
+  - So the template must be submitted and approved on Day 0. That remains the biggest external risk.
+  - Before the demo, have the guardian phone send "hi" to keep the window open.
+  - The test number allows only a handful of allowed recipients; add both demo phones.
+- **DB tests (§8.1) need Postgres, and there is no local Docker.** PROPOSED (B5): run `npm run test:db` against the hosted project **before any real data**.
+  - Use a direct connection string (`SUPABASE_DB_URL`, owner-filled), with every test inside `BEGIN … ROLLBACK`.
+  - The concurrency tests need two sessions; they clean up with DELETE only on their own synthetic snapshot rows.
+  - `pg` is already a devDependency.
+- **Graph API version:** v24.0 is the newest version named in the docs read. Put it in env (`WHATSAPP_GRAPH_VERSION`), never inline.
+- **Labelling load for the eval is owner time.** About 150 or more benign and adversarial labels need `human:owner` confirmation (the system never labels).
+  - Budget roughly 2 h of owner review on Day 6, or the eval shrinks honestly. The report then states the real N.
+- **Day 1 order.** `.env.local` doesn't exist yet, so live Gemini (1.1) is blocked on the owner. New order:
+  1. Draft the migration SQL, which waits for approval anyway.
+  2. Build `SupabaseRegistryStore` with fake-fetch tests.
+  3. Build the RBI ingest parser and lifecycle.
+  4. Build the SEBI parser against a synthetic fixture.
+  5. Run live Gemini as soon as the key exists.
+  6. Apply the migrations once approved and the project exists.
+  7. Run a real RBI ingest, and a real SEBI ingest from the owner's file.
+
+## B. Owner decisions needed (blocking where marked)
+
+| # | Decision | Recommendation | Blocks |
+|---|---|---|---|
+| B1 | Split the migrations as 0001 core, 0002 §8.1 registry/checks, 0003 scripts, 0004 community | Yes | Applying migrations |
+| B2 | Store channel addresses encrypted with an app key (`ADDRESS_ENC_KEY`), plus an HMAC lookup key (`USER_ID_HMAC_KEY`) | Yes | 0001 `users` |
+| B3 | U1 freshness: `max_age_days` from the publisher cadence (SEBI 120, RBI 400) | Option (a) | DIRECT SEBI/RBI evidence in the demo |
+| B4 | Gemini paid tier before any real-user traffic; free tier only for synthetic and eval | Yes | Day 3 channels |
+| B5 | Run the §8.1 DB tests against the hosted project inside rolled-back transactions, before any real data | Yes | M2 acceptance |
+| B6 | Download the SEBI IA and RA files in a browser (sebi.gov.in won't resolve here) and save them to a folder you name | Needed | Real SEBI snapshot |
+
+Day 0 owner actions from v1 §2 still apply, with these name changes: `SUPABASE_SECRET_KEY` (not
+`SERVICE_ROLE_KEY`), plus the new `USER_ID_HMAC_KEY` and `ADDRESS_ENC_KEY` (32 random bytes, base64 each),
+`GEMINI_MODEL_VISION`, `GEMINI_MODEL_FALLBACK`, `WHATSAPP_GRAPH_VERSION` and `SUPABASE_DB_URL` (for B5).
+Never paste any value into chat.
+
+## C. Progress log (update after every step)
+
+| Date | Step | Result | Verified by |
+|---|---|---|---|
+| 2026-11-28 | Plan copied into the repo and revised to v2 (this file) | Done | Review against spec §6.3a, §8, §8.1, §12–§15 and the primary sources in §D |
+| 2026-11-28 | Baseline `npm run check` | Green: typecheck, lint, 146/146 tests across 9 files, build | Ran locally |
+| 2026-11-28 | Owner said "start implementing the plan"; recommended options for B1–B5 taken as the working design (all reversible; nothing applied to any hosted system) | — | — |
+| 2026-11-28 | A7: redact secrets before the LLM call (`lib/pipeline/tactics.ts`); quotes verified against the redacted text | Done | Test `tests/llm-handler.test.ts` (red, then green) |
+| 2026-11-28 | A3/1.1: `SUPABASE_SECRET_KEY` (legacy name still read), `GEMINI_MODEL_FALLBACK` wired as a second provider, https-only `SUPABASE_URL` | Done | `tests/env.test.ts` |
+| 2026-11-28 | A1: per-category SEBI registries (`sebi_ia/ra/broker/pms`, `rbi_alert`); `onceSnapshotStore` (one snapshot read per registry per request); store failure → ERROR `TRANSPORT_ERROR`, never a crash | Done | `tests/checks.test.ts`, `tests/pipeline.test.ts` |
+| 2026-11-28 | B3 option (a): `max_age_days` SEBI 120, RBI 400; RBI `source_url` set to the live page; manifest rebuilt | Done; **owner to confirm** | `npm run manifest`, manifest test |
+| 2026-11-28 | 1.2: `supabase/migrations/0001_core.sql` and `0002_evidence_provenance.sql` (spec §8.1 sections 1–3 verbatim + `stage_registry_snapshot()`) | Written, **NOT applied** (no project yet; needs approval) | 69 §8.1-style DB checks passed on PGlite (Postgres 17 WASM) in the scratchpad: lifecycle, stale baseline, extractor version, immutability, TRUNCATE, floor constraint, anon/authenticated denied, service_role allowed |
+| 2026-11-28 | 1.3/1.4: `lib/server/supabase.ts` (supabase-js, already a dependency), `lib/server/registryStore.ts`, wired in `lib/server/deps.ts` | Done | `tests/registry-store.test.ts` (fake PostgREST) |
+| 2026-11-28 | 1.5: `lib/registry/{normalise,rbi,sebi,ingest}.ts`, `scripts/ingest-registry.mts`, `npm run ingest`, zero-dependency TS loader `scripts/ts-hooks.mjs` | Done | `tests/registry-ingest.test.ts`, `tests/registry-runner.test.ts`; live `npm run ingest -- --registry rbi_alert --fetch --dry-run` → 95 entities / 97 rows, as-of 2025-11-19, stable hash across fetches; TS→SQL end-to-end on PGlite passed |
+| 2026-11-28 | Finding: the live RBI page embeds a per-request bot-protection token, so raw-bytes hashes never repeat. `file_sha256` is now a canonical content hash (raw hash kept in `validation_report.rawSha256`) | Deviation, documented in `lib/registry/ingest.ts` | Test proves noise-insensitive, content-sensitive |
+| 2026-11-28 | `npm run check` | Green: 190/190 tests (13 files), lint, typecheck, build | Ran locally |
+| 2026-11-28 | Live smoke on `next start` | OTP message → SCAM; SEBI/RBI honestly ERROR (no Supabase yet); OTP digits absent from the response | curl against :3107 |
+| — | Still blocked on the owner | Commit approval; create the Supabase project (ap-south-1) and approve applying 0001/0002; `.env.local` keys for live Gemini (1.1); SEBI IA/RA files (B6); decision on PGlite as a devDependency for `npm run test:db` | — |
+
+**Resume point (Day 1):** once the project exists and the SQL is approved: `apply_migration` 0001 then 0002 → `get_advisors` →
+`npm run ingest -- --registry rbi_alert --fetch` → SEBI `--file` ingest → acceptance: a real unregistered INH number gives
+`SEBI_REG_NOT_FOUND`, and the UI shows the snapshot as-of date. Live Gemini validation (1.1) runs as soon as the key is in `.env.local`.
+
+## D. Sources consulted for v2 (2026-11-28)
+
+- **Spec:** `spec/SCAM_SECOND_OPINION_SPEC.md` §4.1, §5, §6.3, §6.3a.3–4, §6.5, §7, §8, §8.1, §12–§15.
+- **Gemini:**
+  - project skill `.claude/skills/gemini-api-dev`;
+  - [structured output](https://aistudio.google.com/docs/structured-output.md), [API versions](https://aistudio.google.com/docs/api-versions.md), [May 2026 breaking changes](https://aistudio.google.com/docs/interactions-breaking-changes-may-2026.md), [image understanding](https://aistudio.google.com/docs/image-understanding.md);
+  - [pricing](https://aistudio.google.com/docs/pricing), [rate limits](https://aistudio.google.com/docs/rate-limits).
+- **Supabase:** [API keys](https://supabase.com/docs/guides/getting-started/api-keys), [migrating to new API keys](https://supabase.com/docs/guides/getting-started/migrating-to-new-api-keys); Supabase MCP `list_projects`.
+- **WhatsApp:** [business-scoped user IDs](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-scoped-user-ids/), [changelog](https://developers.facebook.com/documentation/business-messaging/whatsapp/changelog).
+- **RBI:** [Alert List page](https://rbi.org.in/scripts/Bs_viewcontent.aspx?Id=4235), read live with HTTP 200. The spec's `/en/web/rbi/alert-list` URL returns 404.
+- **SEBI:** [Recognised Intermediaries](https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecognised=yes). Known only from a search snippet; it is not reachable from this network.
+- **Sarvam:** project skill `.claude/skills/speech-to-text`; [STT overview](https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/overview), [transcribe reference](https://docs.sarvam.ai/api-reference-docs/speech-to-text/transcribe).
+- **Next.js:** `node_modules/next/dist/docs/01-app/03-api-reference/04-functions/after.md` (`after()` runs under the route's `maxDuration` and uses `waitUntil` on Vercel).
+
+---
+
+# v1 plan (unchanged; §A above overrides it where they conflict)
+
+# Scam Second Opinion: master implementation plan (v1, 2026-11-28)
+
+> **Resume here in a new chat.** Step 1 of the new session: copy this file into the repo as
+> `docs/IMPLEMENTATION_PLAN.md` so it is versioned. After that, read `docs/STATUS.md`,
+> `docs/adr/0002-detection-pipeline-and-hosted-supabase.md` and the spec
+> `spec/SCAM_SECOND_OPINION_SPEC.md`. The spec is the source of truth. The sections that matter
+> most are §6.3a, §6.5, §7, §8, §12 and §13.
+
+## 0. Context
+
+**Goal.** A hackathon-ready, impressive, fully working portfolio project: the best version of
+Scam Second Opinion. There is about one week, and the owner said **not** to cut scope because of the
+deadline. The aim is the full §13 demo, honestly validated by a §12 eval.
+
+**Owner's decisions so far:**
+- hosted Supabase (Mumbai), with no local Docker;
+- deploy on Vercel;
+- WhatsApp as the main channel, with a Telegram mirror as the demo-day fallback;
+- voice through Sarvam (Saaras for speech-to-text, Bulbul for text-to-speech);
+- Gemini as the LLM.
+
+**Already done.** All of it is uncommitted on worktree `C:\dev\scam-second-opinion-m0b-implementation`,
+branch `m0b-implementation`. See `docs/STATUS.md` for details.
+- **Pure pipeline:** `analyze(input, deps)` in `lib/pipeline/index.ts`. It covers normalisation,
+  language detection, extraction, claims, checks, provenance caps C1–C11, coverage, contradictions,
+  fusion (FLOOR, MODEL_ADJUSTED and FLOOR₀), emergency detection and the OCR confirm-question decision.
+- **Checks:**
+  - OTP and remote-access requests, sideloaded apps and phone origin;
+  - the `@valid` UPI rule, fake government domains and lookalike domains;
+  - domain age through RDAP via the IANA bootstrap, and an SSRF-safe redirect resolver;
+  - Safe Browsing (needs a key);
+  - Gemini tactic analysis with quote verification (needs a key);
+  - SEBI and RBI checks, behind the `RegistryStore` interface (currently `EMPTY_REGISTRY_STORE`).
+- **Replies and API:** `lib/pipeline/respond.ts` builds the report; i18n in en/hi/ta (hi and ta are
+  machine-drafted). The endpoints are `POST /api/check` and `GET /api/status`. The web checker UI is
+  `app/Checker.tsx`.
+- **Security:** `lib/security/ssrf.ts` and `lib/security/redact.ts`; an in-memory rate limiter.
+- **Quality gate:** `npm run check` (typecheck, lint with zero warnings, 146 tests, build) passes.
+  The app was smoke-tested live on `next start`.
+
+**Standing rules** (from the owner's CLAUDE.md and project CLAUDE.md):
+- Ask before: `git push`, force operations, deleting files or branches, **DB migrations**,
+  deploys, and touching prod or CI config. Commit only when the owner asks.
+- Never print or hardcode secrets. Keys live only in `.env.local`, which the owner fills in. Don't
+  ask for keys in chat.
+- Never fabricate evidence, sources, or eval labels. Nothing is "verified" until a person marks it.
+  Model output can only raise a verdict.
+- Make the smallest change that solves the problem. No unrequested new dependencies: propose each one
+  with a reason. Write tests alongside the code, and run `npm run check` before calling a step done.
+- Final report for each step: what changed, how it was verified, and what's still uncertain.
+
+## 1. Strategy: what makes this "the best version"
+
+Judges remember three things: a **live demo that works on real phones**, a **clear
+differentiator**, and **proof it isn't just an LLM wrapper**. The plan is ordered by those three:
+
+1. **Verified evidence, not vibes.** Show "the registration number is not on SEBI's list" as
+   DIRECT proof, from a real registry snapshot with an as-of date. This needs Supabase plus
+   SEBI ingest, so it comes first.
+2. **Meet elders where they are.** Accept forwarded screenshots and voice notes in Tamil and Hindi,
+   and reply by voice. The confirm question is the honesty feature: "I read X from the image, is that
+   right?"
+3. **Family in the loop.** Send a guardian alert in under 10 s with evidence and a "Call Amma" link,
+   with an emergency override for digital-arrest messages. The "I already paid" golden-hour flow
+   gives a 1930 tap-to-call and a generated complaint text.
+4. **Proof.** `npm run eval` produces a real report, with recall, false alarms per 100 benign
+   messages and an ablation (LLM-only vs deterministic vs full vs FLOOR₀). That is the slide that
+   wins "technical depth".
+5. **Polish.** README with an architecture diagram, the eval table and a GIF; a privacy page; a
+   rehearsed backup video.
+
+**Critical-path risks, and what to do now:**
+- **Meta WhatsApp approval and template review:** start the setup on Day 0. Telegram is the fallback.
+- **SEBI and RBI data formats:** research them on Day 1 (see §3). Fallback: a pinned, manually
+  downloaded snapshot, shown honestly in the report.
+- **The Gemini response shape is unverified:** run the live test first.
+
+## 2. Day 0: owner actions (about 45 min; these unblock everything)
+
+1. **Approve committing** the current work on `m0b-implementation`. Nothing is pushed.
+2. **Fill in `.env.local`** yourself, and never paste values into chat. Add each new variable to
+   `.env.example` and the Zod schema in `lib/env.ts`.
+   - Gemini: `GEMINI_API_KEY` and `GEMINI_MODEL_FAST` (the project skill suggests `gemini-4-hydrogen`).
+   - `SAFE_BROWSING_API_KEY`.
+   - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, from a new free project in the Mumbai region
+     (ap-south-1).
+   - `SARVAM_API_KEY`.
+   - `TELEGRAM_BOT_TOKEN` (from BotFather) and `TELEGRAM_WEBHOOK_SECRET` (any random string).
+   - WhatsApp: `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` and
+     `WHATSAPP_VERIFY_TOKEN`. To get them:
+     - at developers.facebook.com, create an app and add the WhatsApp product;
+     - use the test number and add both demo phones as recipients;
+     - submit a **utility** template `guardian_alert` with placeholders for name, verdict, reason
+       and phone.
+3. **Verify the sources**, per `docs/STATUS.md` §3: the `@valid` rule PDF, the brand domains, the
+   RDAP and Safe Browsing terms. Then run `npm run manifest`.
+4. **Find a native speaker** for 30 minutes of hi and ta review (spec §9.1). This can happen later in
+   the week.
+
+## 3. Research findings so far (verify each before relying on it)
+
+- **SEBI intermediaries:**
+  - The official search is at sebi.gov.in under "Recognised intermediaries", filtered by category
+    (Investment Adviser, Research Analyst, and others).
+  - BSE handles IA and RA registration (bseindia.com `IA_enlistandpost`).
+  - No direct bulk-download URL was confirmed. Day 1 task: inspect the SEBI category page
+    (`.../sebiweb/other/OtherAction.do?doRecognisedFpi=yes&intmId=<n>`, which may offer an Excel
+    export) and the BSE list.
+  - Third-party aggregators exist. **Do not use them as a source**: they are tier-3 and stale.
+- **RBI Alert List of unauthorised forex trading platforms:**
+  - It is published through RBI press releases and the alert-list page on rbi.org.in. The latest
+    update found is from 19 Nov 2025 (seven entities added).
+  - The list is explicitly **not exhaustive**. So `RBI_ALERT_LIST_HIT` is HARD, and absence must
+    **never** reassure; the code already handles this.
+  - Ingest the alert-list page (an HTML table) and record `publisher_as_of`.
+- **WhatsApp Cloud API:**
+  - The verification GET checks `hub.verify_token` and echoes `hub.challenge`.
+  - Each POST carries `X-Hub-Signature-256: sha256=<hex>`, an HMAC-SHA256 of the **raw body**
+    keyed with the app secret. Compare it in constant time. Read `await req.text()` **before** any
+    JSON parsing.
+  - Media arrives as an id: GET `graph.facebook.com/<ver>/<media-id>` returns a short-lived URL,
+    which is fetched with the bearer token.
+  - Before coding, confirm the Graph API version and the exact media steps on
+    developers.facebook.com (the "create webhook endpoint" and media docs).
+- **Telegram Bot API:** `setWebhook` with `secret_token`; Telegram then sends the
+  `X-Telegram-Bot-Api-Secret-Token` header, which must be checked. Files are fetched through
+  `getFile`.
+- **Sarvam:** load the project skills `speech-to-text` and `text-to-speech` before writing that
+  code. They hold the current model ids, the v4 speaker-name traps and the parameter ranges.
+- **Gemini:** load the `gemini-api-dev` skill. For vision, fetch the image-understanding doc. For the
+  plain-LLM ablation baseline, use the structured-output doc.
+
+## 4. Build plan (each step: tests first, `npm run check` green, live smoke test, short report)
+
+### Day 1: live Gemini, then hosted Supabase and registries
+
+**1.1 Live Gemini validation.**
+- Run one real check and record the redacted raw response as
+  `tests/fixtures/gemini-interaction.json`.
+- Fix `extractInteractionText` in `lib/llm/gemini.ts` to match the real shape, keeping the
+  fail-closed behaviour. Add a test using the fixture.
+- Add a fallback provider: a second Gemini model id (`GEMINI_MODEL_FALLBACK`) through
+  `generateWithFallback`.
+
+**1.2 Migrations, applied only after the owner approves the SQL.**
+- `supabase/migrations/0001_core.sql`, per spec §8:
+  - `users`: id, channel, channel_user_hash (a keyed hash, never the raw phone), language,
+    created_at;
+  - `guardian_links`: elder_id, guardian_id, status invited|active|revoked, invite_code_hash,
+    policy jsonb;
+  - `cases` and `checks`: case_id, input kind, verdict, evidence jsonb, version manifest, created_at.
+    **No raw message text**; store only the redacted excerpt, if anything.
+  - `alerts`: case_id, guardian_id, sent_at, delivered_at, acted_at, latency_ms;
+  - `processed_messages`: provider and message_id as the primary key, for idempotency;
+  - `rate_limits`: a key and window counter, replacing the in-memory limiter.
+- `supabase/migrations/0002_evidence_provenance.sql`, per spec §8.1:
+  - `registry_snapshots`: id, source_id, status pending_review|active|retired|rejected,
+    file_sha256, row_count, publisher_as_of, retrieved_at and extractor_version, with a
+    **partial unique index giving one active snapshot per source**;
+  - `sebi_intermediaries` (snapshot_id, reg_no, name, category, valid_from/to);
+  - `rbi_alert_entities` (snapshot_id, name, website, normalised tokens).
+- **RLS** is enabled on every table with no anon policies; only the server uses the service-role
+  key. Run `get_advisors` afterwards.
+- Rewrite `supabase/config.jsonc` for the hosted project; it must not point at the local stack.
+- Use the Supabase MCP (`list_tables`, then `apply_migration`) only after the owner approves.
+
+**1.3 `lib/server/supabase.ts`.** A minimal REST client using `fetch` with the service key,
+server-only. Supabase recommends `@supabase/supabase-js`; propose adding it as a dependency and
+explain why.
+
+**1.4 `lib/server/registryStore.ts`.**
+- `SupabaseRegistryStore` implements `RegistryStore` from `lib/pipeline/checks/registry.ts`
+  (`activeSnapshot`, `sebiLookup`, `rbiAlertMatch`), with a short in-process cache.
+- Wire it into `lib/server/deps.ts` when Supabase env vars exist; otherwise keep
+  `EMPTY_REGISTRY_STORE`.
+- Tests use a fake fetch.
+
+**1.5 Ingest: `scripts/ingest-sebi.mjs` and `scripts/ingest-rbi.mjs`**, following the §6.3a.3
+lifecycle:
+1. Download or read the file, then hash it.
+2. Parse and format-validate. A format-invalid file is **rejected** and can never be activated.
+3. An empty file, or one that shrank by more than X% versus the active snapshot, becomes
+   `pending_review`. The threshold is in `sources.json`.
+4. Otherwise insert the rows and atomically switch the active snapshot.
+
+- Unit-test every branch with fixture files.
+- Pass `--file <path>` to run from a manually downloaded file. That is the honest fallback.
+
+**Acceptance.** A real unregistered INH number in the stock-tip sample produces
+`SEBI_REG_NOT_FOUND` (HARD, DIRECT once the sources are verified), and the UI shows the snapshot
+as-of date.
+
+### Day 2: screenshot input (M3, part 1)
+
+**2.1 `lib/llm/vision.ts`.**
+- Gemini reads the image and returns the transcribed text plus structured candidates.
+- The candidates enter the existing extractor with origin `ocr`. C3 then applies and
+  `confirmation: "PENDING"` is set; that already exists.
+- The image itself is never stored.
+- Limits: at most 4 MB, png/jpeg/webp only, and the magic bytes are checked.
+
+**2.2 API.** `POST /api/check` accepts `multipart/form-data` with `image`.
+- Add a confirm endpoint, `POST /api/check/confirm`, taking `{checkToken, confirmed: values[]}`.
+  It reruns `analyze` with those values marked `confirmed`.
+- The `checkToken` is an HMAC-signed, short-lived token carrying the extracted values, so nothing is
+  stored server-side.
+
+**2.3 UI** (`app/Checker.tsx`).
+- Add an upload or drop zone.
+- Show a confirm card: "I read INH000012345 and <link>. Is that right?" with **Yes**, **No, let me
+  type it** and **Skip**.
+- Load the `frontend-design` skill and check accessibility.
+
+**2.4 `scripts/render-screenshots.mjs`.** Renders WhatsApp-style PNGs from text fixtures. Use the
+Playwright already available in dev; confirm there's no new production dependency. The images are
+used for the eval and the demo.
+
+**Acceptance.** For 10 screenshot fixtures:
+- a misread-value fixture triggers the confirm question exactly when the verdict depends on the value;
+- there is never HARD evidence while a value is unconfirmed (spec M3).
+
+### Day 3: channels (§5, M0 webhook)
+
+**3.1 `lib/channels/core.ts`.**
+- `handleIncoming({channel, userHash, kind: text|image|audio, payload, lang})` runs `analyze`, then
+  `buildReport`, then renders the reply for the channel.
+- It handles commands (§9.3): help, language, guardian invite, "I already paid".
+- It handles stay-in-scope replies (§9.4).
+
+**3.2 `app/api/whatsapp/route.ts`.**
+- GET verify.
+- POST:
+  1. read the raw body and check the HMAC with `crypto.timingSafeEqual`;
+  2. parse it with Zod;
+  3. check idempotency with an insert into `processed_messages` (on conflict, ack and stop);
+  4. send "Checking… 🔍" right away;
+  5. do the work after the response (Next `after()`; confirm it in `node_modules/next/dist/docs`);
+  6. reply with interactive buttons (Tell me more / Alert my family / I already paid).
+- Media: fetch the media id, then the URL, then the bytes, with a size cap.
+
+**3.3 `app/api/telegram/route.ts`.** The same core, the secret-token header check and inline
+keyboard buttons. `scripts/telegram-set-webhook.mjs` registers the webhook.
+
+**3.4 Logging.** Structured, content-free events: `check_received`, `verdict`, `alert_sent` and
+`alert_acted` (spec §14).
+
+**Tests.** Signature valid, invalid and missing; idempotent replays; payloads that fail the Zod
+schema; button callbacks.
+
+### Day 4: voice through Sarvam (M3, part 2)
+
+- **`lib/voice/stt.ts` (Saaras).** Supports hi, ta, en and code-mixed audio. Transcripts get origin
+  `stt`, so C3 applies. WhatsApp voice notes are OGG/Opus; check what Sarvam accepts and convert
+  only if needed (propose any dependency).
+- **`lib/voice/tts.ts` (Bulbul).** Generates the verdict title, reason and action in the user's
+  language. It sits behind the `VOICE_REPLIES=1` flag, uploads as WhatsApp audio media, and falls
+  back to text on failure.
+- **Emergency override.** When `emergency` is set (digital arrest, remote access, secrecy), the
+  guardian alert goes out **before** any confirm question, as spec §13 beat 4 requires.
+
+**Acceptance.** 5 voice fixtures pass (§14 M3).
+
+### Day 5: guardian loop and golden hour (§7, M5)
+
+- **Onboarding** (§7.1, at most 4 steps). The elder sends "add guardian" and gets an invite link or
+  code. The guardian opens it on WhatsApp or Telegram and accepts. The elder confirms the policy:
+  alert on SCAM and LIKELY_SCAM, and always on emergencies.
+- **Alerts** (§7.2):
+  - the template carries the verdict, one reason, the time and a "Call Amma" `tel:` link;
+  - unacknowledged alerts are re-sent after N minutes;
+  - `alerts.latency_ms` is logged and shown on screen in the demo.
+- **Elder-side wording** (§7.3) is calm and has no blame.
+- **"I already paid"** (§7.5):
+  - an immediate 1930 tap-to-call and a cybercrime.gov.in pointer;
+  - a generated complaint text from the case (amount, UPI id, time and links), with redaction applied;
+  - an alert to the guardian.
+- **Callback verification** (§7.4, P1): build it if Day 5 has room, with the independence check.
+
+**Acceptance.** A two-phone manual test passes, and the alert latency is logged (target under 10 s).
+
+### Day 6: script library and eval (M4, M6)
+
+**6.1 Script library (M4).**
+- Seed `data/scripts/*.jsonl` with 120 or more scripts. Each carries `source_url`, `source_tier` and
+  `paraphrased`, and comes from public advisories (CERT-In, RBI, SEBI, I4C, PIB fact-checks, bank
+  advisories).
+- Embed them with `gemini-embedding-001` (text). Store them in Supabase pgvector with a
+  `match_scripts` RPC; that needs a migration, which needs owner approval.
+- `SCRIPT_MATCH` evidence is capped by C9.
+
+**6.2 Eval dataset** (§12.1), in `eval/dataset/*.jsonl`. Every item has `source_group` and
+`label_provenance`.
+- **Scam items:** from public advisories, labelled `source_attested`.
+- **Benign look-alikes and adversarial items:** hand-written, labelled `human:owner`. **The owner
+  must confirm these labels; the system never labels.**
+- **Screenshots:** renders from 2.4.
+- Commit `eval/dataset/split.json` **before** any tuning.
+
+**6.3 `npm run eval`** (`scripts/eval.mjs`, or tsx if it's already present; check first).
+- Leakage pre-checks (§12.1a) run first and fail hard.
+- Then the metrics (§12.2):
+  - recall, strict recall, false alarms per 100 and hard false alarms;
+  - novel-script safety and injection robustness;
+  - latency p50 and p95;
+  - the ablation (a) LLM-only, (b) plus deterministic checks, (c) plus script similarity, (d) full,
+    (d′) FLOOR₀;
+  - the provenance metrics and the calibration table.
+- It uses its own LLM-cache namespace. The output is `eval/report.md`.
+- Report actual numbers honestly even if they miss the targets (§12.3).
+
+### Day 7: polish and demo hardening (M8)
+
+- **README:** the pitch, an architecture diagram (Mermaid), the eval table, a demo GIF, a
+  "how we decide" explainer and honest limitations.
+- **Privacy page** `app/privacy/page.tsx` (DPDP-aligned, §11). A retention job deletes `checks`
+  older than N days.
+- **Deploy to Vercel**, only after the owner's go-ahead. Set the env vars in Vercel, point the
+  WhatsApp and Telegram webhooks at the production URL, and run the §13 script on real phones.
+- **Demo safety:**
+  - pre-warm caches for the demo inputs, which are excluded from the eval `test` split;
+  - record a backup video;
+  - keep the Telegram mirror and web `/check` ready;
+  - rehearse the confirm-question tap (beat 2).
+- **Optional, if time remains:** M7 items, namely case threads and baseline deviation (§6.6),
+  community indicators and a guardian dashboard.
+
+## 5. Things to watch at every step
+
+- **Secrets:** grep the diff for keys before any commit.
+- **No raw message text** in logs or the DB.
+- **i18n:** every new user-facing string goes in en, hi and ta, and the i18n completeness test enforces it.
+- **Data files:** after any data edit, run `npm run manifest` (a test enforces this).
+- **Next.js 16:** read `node_modules/next/dist/docs/` before using new APIs (`after()`, route
+  config, multipart).
+- **Vercel:** the request body limit is 4.5 MB, so cap images at 4 MB. The default timeout is 300 s.
+
+## 6. Verification
+
+- **Every step:** `npm run check` passes, plus a live smoke test on `next start`.
+- **Channels:** a two-phone manual test on WhatsApp, then on Telegram.
+- **Database:** RLS checked with `get_advisors`, plus the §8.1 DB tests on a Supabase branch or a
+  test schema, with the owner's approval.
+- **End to end:** the full §13 script on real phones before Day 7 ends, then `npm run eval`
+  producing `eval/report.md`.
+
+## 7. Sources consulted
+
+- **SEBI:** [intermediary search](https://www.sebi.gov.in/hindi/department/market-intermediaries-regulation-and-supervision-department-14/search-intm.html), [intermediary portal](https://siportal.sebi.gov.in/intermediary/index.html), [BSE IA and RA enlistment](https://bseindia.com/static/iara/IA_enlistandpost.aspx).
+- **RBI:** [Alert List update, 19 Nov 2025](https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=61646), [Alert List page](https://rbi.org.in/scripts/Bs_viewcontent.aspx?Id=4235).
+- **WhatsApp:** [Meta webhook endpoint docs](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/create-webhook-endpoint), [signature verification notes](https://hookdeck.com/webhooks/whatsapp/verify).
+- **Already in the repo:** the SEBI `@valid` circular, linked in `data/rules/rule_basis.json`.

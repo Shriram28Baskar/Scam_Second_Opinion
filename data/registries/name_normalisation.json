@@ -1,0 +1,15 @@
+{
+  "note": "Deterministic name comparison for SEBI_REG_FOUND / SEBI_NAME_MISMATCH (§6.3a.7). Legal suffixes are canonicalised, then generic tokens are dropped.",
+  "legal_suffixes": {
+    "pvt": "private",
+    "pvt.": "private",
+    "ltd": "limited",
+    "ltd.": "limited",
+    "llp": "llp",
+    "co": "company",
+    "co.": "company",
+    "corp": "corporation",
+    "inc": "incorporated"
+  },
+  "generic_tokens": ["private", "limited", "llp", "company", "corporation", "incorporated", "the", "and", "&", "of", "india", "services", "service", "securities", "advisory", "advisors", "advisers", "research", "investment", "investments", "capital", "financial", "finance", "consultants", "consultancy", "mr", "mrs", "ms", "shri", "smt"]
+}

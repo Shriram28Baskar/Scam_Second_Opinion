@@ -42,3 +42,10 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 npm-debug.log*
+
+# --- Browser-automation artefacts (Playwright MCP screenshots/snapshots) ---
+.playwright-mcp/
+
+# --- Supabase CLI local artefacts (M0b) ---
+supabase/.branches/
+supabase/.temp/

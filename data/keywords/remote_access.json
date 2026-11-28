@@ -1,0 +1,9 @@
+{
+  "note": "REMOTE-ACCESS REQUEST rule (§6.3). A match needs a remote-access app name AND an install/open/share verb in the same sentence. App names are language-neutral; verbs are per language (hi/ta drafts, native review pending).",
+  "apps": ["anydesk", "any desk", "teamviewer", "team viewer", "quicksupport", "quick support", "rustdesk", "airdroid", "splashtop", "ultraviewer", "remote desktop", "screen share", "screen sharing", "screenshare"],
+  "requests": {
+    "en": ["install", "download", "open", "share", "start", "enable", "give", "tell", "send", "code", "id", "karo", "kijiye", "kar do"],
+    "hi": ["इंस्टॉल", "डाउनलोड", "खोलें", "खोलिए", "शेयर", "बताइए", "भेजें", "कीजिए"],
+    "ta": ["நிறுவ", "பதிவிறக்க", "திற", "பகிர", "சொல்லுங்கள்"]
+  }
+}

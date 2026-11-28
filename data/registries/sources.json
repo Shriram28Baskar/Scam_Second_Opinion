@@ -1,0 +1,109 @@
+{
+  "note": "Per-source metadata (§6.3a.3). An entry counts as verified only when verification_status = 'verified' AND verified_by and verified_at are set by a person. max_age_days is required with no default (U1): the values below are PROPOSED and must be confirmed by the owner. research_notes record what was found during automated research; they are not verification.",
+  "sources": {
+    "sebi_register": {
+      "name": "SEBI Recognised Intermediaries",
+      "source_url": null,
+      "official_hosts": [
+        "www.sebi.gov.in",
+        "sebi.gov.in",
+        "siportal.sebi.gov.in"
+      ],
+      "tier": "PRIMARY_OFFICIAL",
+      "max_age_days": 120,
+      "publisher_cadence_note": "Irregular. Per-category lists (IA, RA, brokers, PMS) on SEBI's Recognised Intermediaries page carry their own 'as on' date; a search snippet (unverified) showed IA and RA dated 2026-09-25. max_age_days=120 is PROPOSED from that cadence (plan B3 option a) and needs owner confirmation. IA/RA administration reportedly moved to BSE (ASB).",
+      "verification_status": "unverified",
+      "verified_by": null,
+      "verified_at": null,
+      "verification_ref": "V-SEBI-LIST",
+      "research_notes": "2026-11-28: www.sebi.gov.in and siportal.sebi.gov.in did not resolve from the dev network (DNS SERVFAIL), so the page could not be read. Ingest from a browser-downloaded file (--file) until the format is confirmed."
+    },
+    "rbi_alert_list": {
+      "name": "RBI Alert List (unauthorised forex trading platforms)",
+      "source_url": "https://rbi.org.in/scripts/Bs_viewcontent.aspx?Id=4235",
+      "official_hosts": [
+        "rbi.org.in",
+        "www.rbi.org.in",
+        "website.rbi.org.in"
+      ],
+      "tier": "PRIMARY_OFFICIAL",
+      "max_age_days": 400,
+      "publisher_cadence_note": "Irregular; the list is updated by press release. On 2026-11-28 the page said 'Updated as on November 19, 2025'. max_age_days=400 is PROPOSED from that cadence (plan B3 option a) and needs owner confirmation.",
+      "verification_status": "unverified",
+      "verified_by": null,
+      "verified_at": null,
+      "verification_ref": "V-RBI-ALERT",
+      "research_notes": "2026-11-28: page read live (HTTP 200). HTML table 'Sr. No | Name | Website', 95 rows; some cells hold several URLs, some say 'Mobile Application'. Also offered as PDF. The spec URL rbi.org.in/en/web/rbi/alert-list returned 404. The page says 'This list is not exhaustive.'"
+    },
+    "brand_domains": {
+      "name": "Curated official brand domains",
+      "source_url": null,
+      "official_hosts": [],
+      "tier": "CURATED_INTERNAL",
+      "max_age_days": 90,
+      "reviewed_at": "2026-11-28",
+      "publisher_cadence_note": "Reviewed by the project owner.",
+      "verification_status": "unverified",
+      "verified_by": null,
+      "verified_at": null,
+      "verification_ref": "V-BRAND-DOMAINS"
+    },
+    "url_shorteners": {
+      "name": "Curated URL-shortener domains",
+      "source_url": null,
+      "official_hosts": [],
+      "tier": "CURATED_INTERNAL",
+      "max_age_days": 180,
+      "reviewed_at": "2026-11-28",
+      "publisher_cadence_note": "Reviewed by the project owner.",
+      "verification_status": "unverified",
+      "verified_by": null,
+      "verified_at": null,
+      "verification_ref": "V-SHORTENERS"
+    },
+    "rdap": {
+      "name": "RDAP (registry servers via IANA bootstrap)",
+      "source_url": "https://data.iana.org/rdap/dns.json",
+      "official_hosts": [
+        "data.iana.org"
+      ],
+      "tier": "AUTHORITATIVE_THIRD_PARTY",
+      "max_age_days": 1,
+      "api_version": "rdap-rfc9083+rfc9224",
+      "publisher_cadence_note": "Live; bootstrap and answers cached 24h.",
+      "verification_status": "unverified",
+      "verified_by": null,
+      "verified_at": null,
+      "verification_ref": "V-RDAP-IN",
+      "research_notes": "Probed live on 2026-11-28: IANA bootstrap lists rdap.nixiregistry.in for .in; sbi.co.in returned a registration event (2002-10-30), so .in DOES return creation dates. rdap.org returned HTTP 403 to server-side requests, so it is not used."
+    },
+    "safe_browsing": {
+      "name": "Google Safe Browsing",
+      "source_url": "https://safebrowsing.googleapis.com/v4/threatMatches:find",
+      "official_hosts": [
+        "safebrowsing.googleapis.com"
+      ],
+      "tier": "AUTHORITATIVE_THIRD_PARTY",
+      "max_age_days": 1,
+      "api_version": "v4-lookup",
+      "publisher_cadence_note": "Live. Non-commercial use only; hits need hedged wording and attribution to Google.",
+      "verification_status": "unverified",
+      "verified_by": null,
+      "verified_at": null,
+      "verification_ref": "V8",
+      "research_notes": "v5 hashes:search (GET https://safebrowsing.googleapis.com/v5/hashes:search, 4-byte hash prefixes) is the privacy-preserving path; v4 Lookup is used for simplicity. Google docs say the API is for non-commercial use (Web Risk for commercial)."
+    },
+    "redirect_resolver": {
+      "name": "Redirect resolver (our SSRF-safe fetcher)",
+      "source_url": null,
+      "official_hosts": [],
+      "tier": "AUTHORITATIVE_THIRD_PARTY",
+      "max_age_days": 1,
+      "publisher_cadence_note": "Live.",
+      "verification_status": "verified",
+      "verified_by": "system: own fetcher, no external authority claimed",
+      "verified_at": "2026-11-28",
+      "verification_ref": "none"
+    }
+  }
+}

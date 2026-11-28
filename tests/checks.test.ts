@@ -1,0 +1,145 @@
+import { domainToASCII } from "node:url";
+import { beforeEach, describe, expect, it } from "vitest";
+import { establishClaims } from "../lib/pipeline/claims";
+import { checkLookalike, findLookalike } from "../lib/pipeline/checks/lookalike";
+import { checkDomainAge, checkSafeBrowsing, clearRdapCache } from "../lib/pipeline/checks/network";
+import { checkRbiAlertList, checkSebiRegister, compareNames, onceSnapshotStore, sebiRegistryFor, type RegistryId, type RegistryStore } from "../lib/pipeline/checks/registry";
+import { checkFakeGovDomain, checkPhoneOrigin, checkUpiValidRule } from "../lib/pipeline/checks/rules";
+import { fakeFetch, inp, memoryRegistry, NOW } from "./helpers";
+
+const at = NOW.toISOString();
+beforeEach(() => clearRdapCache());
+
+describe("lookalike_domain", () => {
+  it.each([
+    ["sbi.secure-kyc.top", "brand_token"],
+    ["hdfcbank-netbanking.xyz", "brand_token"],
+    ["zerodah.com", "edit_distance"],
+    [domainToASCII("ѕbi.co.in"), "homoglyph"], // Cyrillic ѕ
+    [domainToASCII("hdfcbаnk.com"), "homoglyph"], // Cyrillic а
+  ])("flags %s (%s)", (host, method) => {
+    expect(host).not.toBe("");
+    expect(findLookalike(host)?.method).toBe(method);
+  });
+  it.each(["sbi.co.in", "netbanking.hdfcbank.com", "onlinesbi.sbi", "yono.sbi", "amazonaws.com", "kodak.com", "example.org"])("does not flag %s as HARD-worthy brand imitation", (host) => {
+    const m = findLookalike(host);
+    if (host === "kodak.com") {
+      // edit distance 1 from "kotak": only MEDIUM unless the message names Kotak
+      const [r] = checkLookalike([inp({ value: `https://${host}/` })], "photo prints", at);
+      expect(r.evidence[0]?.uncappedSeverity ?? "MEDIUM").toBe("MEDIUM");
+    } else expect(m).toBeNull();
+  });
+});
+
+describe("rule checks", () => {
+  it("foreign number + Indian authority claim → FOREIGN_NUMBER_INDIAN_CLAIM", () => {
+    const claims = establishClaims("This is Mumbai Police cyber cell");
+    const [r] = checkPhoneOrigin([inp({ kind: "phone", value: "+447700900123" })], claims, at);
+    expect(r.evidence[0].code).toBe("FOREIGN_NUMBER_INDIAN_CLAIM");
+    const [indian] = checkPhoneOrigin([inp({ kind: "phone", value: "+919876543210" })], claims, at);
+    expect(indian.status).toBe("NOT_APPLICABLE");
+  });
+  it("@valid UPI rule: non-@valid in investment context flags; @valid never reassures", () => {
+    const claims = establishClaims("Invest in our stock tips");
+    const [bad] = checkUpiValidRule([inp({ kind: "upi", value: "tips@ybl" })], claims, at);
+    expect(bad.evidence[0].code).toBe("INVEST_PAY_NON_VALID_UPI");
+    expect(bad.source?.validation.failures).toContain("RULE_BASIS_UNVERIFIED");
+    const [good] = checkUpiValidRule([inp({ kind: "upi", value: "abc.brk@validhdfc" })], claims, at);
+    expect(good.status).toBe("NO_MATCH");
+    expect(good.evidence).toEqual([]);
+  });
+  it("fake_gov_domain applies only with a government claim and spares .gov.in and curated official domains", () => {
+    const gov = establishClaims("Income Tax refund pending");
+    expect(checkFakeGovDomain([inp({ value: "https://incometax-refund.top/" })], gov, at)[0].evidence[0].code).toBe("FAKE_GOV_DOMAIN");
+    expect(checkFakeGovDomain([inp({ value: "https://www.incometax.gov.in/" })], gov, at)[0].status).toBe("NO_MATCH");
+    expect(checkFakeGovDomain([inp({ value: "https://rbi.org.in/" })], gov, at)[0].status).toBe("NO_MATCH");
+    expect(checkFakeGovDomain([inp({ value: "https://shop.test/" })], establishClaims("hello"), at)[0].status).toBe("NOT_APPLICABLE");
+  });
+});
+
+describe("registry checks", () => {
+  it("SEBI name comparison is EXACT / PARTIAL / DISJOINT after normalisation", () => {
+    expect(compareNames("Acme Research Pvt Ltd", "ACME RESEARCH PRIVATE LIMITED")).toBe("EXACT");
+    expect(compareNames("Acme Wealth", "Acme Capital Partners")).toBe("PARTIAL");
+    expect(compareNames("Golden Bull Tips", "Acme Research")).toBe("DISJOINT");
+  });
+  it("registered number + llm-extracted disjoint name → SEBI_NAME_MISMATCH; extractor mismatch → untrusted", async () => {
+    const store = memoryRegistry({ sebi: [{ regNo: "INH000000001", name: "Acme Research", category: "RA" }], sebiSnapshot: { validatedExtractorVersion: "old" } });
+    const [r] = await checkSebiRegister([inp({ kind: "sebi_reg_no", value: "INH000000001" })], [inp({ kind: "org_name", value: "Golden Bull Tips", origin: "llm_extracted" })], store, at);
+    expect(r.evidence[0].code).toBe("SEBI_NAME_MISMATCH");
+    expect(r.source?.validation.failures).toContain("EXTRACTOR_VERSION_MISMATCH");
+  });
+  it("snapshot dates appear in the finding (never constructed)", async () => {
+    const [r] = await checkSebiRegister([inp({ kind: "sebi_reg_no", value: "INH999999999" })], [], memoryRegistry(), at);
+    expect(r.evidence[0].finding).toContain("2026-11-25");
+    expect(r.source?.url).toBe("https://www.sebi.gov.in/sebiweb/other/OtherAction.do");
+  });
+  it("routes each registration number to its own SEBI category snapshot", async () => {
+    expect(sebiRegistryFor("INA000000001")).toBe("sebi_ia");
+    expect(sebiRegistryFor("inh000000001")).toBe("sebi_ra");
+    expect(sebiRegistryFor("INZ000000001")).toBe("sebi_broker");
+    expect(sebiRegistryFor("INP000000001")).toBe("sebi_pms");
+    expect(sebiRegistryFor("XYZ000000001")).toBeNull();
+    const base = memoryRegistry();
+    // Only the RA list has an active snapshot: the IA number is "couldn't check", never "not found".
+    const store = { ...base, activeSnapshot: async (r: RegistryId) => (r === "sebi_ra" ? base.activeSnapshot(r) : null) };
+    const [ia, ra] = await checkSebiRegister([inp({ kind: "sebi_reg_no", value: "INA000000001" }), inp({ kind: "sebi_reg_no", value: "INH000000001" })], [], store, at);
+    expect(ia.status).toBe("ERROR");
+    expect(ia.errorCode).toBe("NO_ACTIVE_SNAPSHOT");
+    expect(ia.evidence).toEqual([]);
+    expect(ra.evidence[0].code).toBe("SEBI_REG_NOT_FOUND");
+    expect(ra.source?.snapshotId).toBe("sebi_ra-snap-1");
+  });
+  it("a failing registry store gives ERROR (TRANSPORT_ERROR) with no evidence, never a crash", async () => {
+    const boom = async () => {
+      throw new Error("network down");
+    };
+    const snapFails: RegistryStore = { activeSnapshot: boom, sebiLookup: boom, rbiAlertMatch: boom };
+    const lookupFails: RegistryStore = { ...memoryRegistry(), sebiLookup: boom, rbiAlertMatch: boom };
+    for (const store of [snapFails, lookupFails]) {
+      const [s] = await checkSebiRegister([inp({ kind: "sebi_reg_no", value: "INH000000001" })], [], store, at);
+      expect(s.status).toBe("ERROR");
+      expect(s.errorCode).toBe("TRANSPORT_ERROR");
+      expect(s.evidence).toEqual([]);
+      const [r] = await checkRbiAlertList([inp({ value: "https://alpari.com/" })], store, at);
+      expect(r.status).toBe("ERROR");
+      expect(r.errorCode).toBe("TRANSPORT_ERROR");
+      expect(r.evidence).toEqual([]);
+    }
+  });
+  it("onceSnapshotStore reads each registry's active snapshot once", async () => {
+    const base = memoryRegistry();
+    const once = onceSnapshotStore(base);
+    await Promise.all([once.activeSnapshot("sebi_ra"), once.activeSnapshot("sebi_ra"), once.activeSnapshot("rbi_alert")]);
+    await once.activeSnapshot("sebi_ra");
+    expect(base.snapshotReads.sort()).toEqual(["rbi_alert", "sebi_ra"]);
+  });
+});
+
+describe("network checks", () => {
+  it("RDAP: subject mismatch and 5xx are ERROR; 404 is NO_DATA (no penalty)", async () => {
+    const base = fakeFetch();
+    const mismatch = async (url: string, init?: RequestInit) => (url.includes("/domain/") ? Response.json({ ldhName: "other.test", events: [] }) : base(url, init));
+    expect((await checkDomainAge([inp({ value: "https://a.test/" })], mismatch, at))[0].errorCode).toBe("RESPONSE_SUBJECT_MISMATCH");
+    clearRdapCache();
+    const noBoot = async () => new Response("", { status: 500 });
+    expect((await checkDomainAge([inp({ value: "https://d.test/" })], noBoot, at))[0].status).toBe("ERROR");
+    clearRdapCache();
+    const unknownTld = await checkDomainAge([inp({ value: "https://x.unlisted/" })], fakeFetch(), at);
+    expect(unknownTld[0].status).toBe("NO_DATA");
+    clearRdapCache();
+    expect((await checkDomainAge([inp({ value: "https://b.test/" })], fakeFetch({ rdapStatus: 503 }), at))[0].status).toBe("ERROR");
+    expect((await checkDomainAge([inp({ value: "https://c.test/" })], fakeFetch(), at))[0].status).toBe("NO_DATA");
+  });
+  it("old domains are NO_MATCH, never reassuring", async () => {
+    const [r] = await checkDomainAge([inp({ value: "https://old.test/" })], fakeFetch({ created: { "old.test": "2001-01-01T00:00:00Z" } }), at);
+    expect(r.status).toBe("NO_MATCH");
+    expect(r.evidence).toEqual([]);
+  });
+  it("Safe Browsing without a key is ERROR (NOT_CONFIGURED), and its source URL never contains the key", async () => {
+    expect((await checkSafeBrowsing([inp()], undefined, fakeFetch(), at))[0].errorCode).toBe("NOT_CONFIGURED");
+    const [hit] = await checkSafeBrowsing([inp()], "secret-key", fakeFetch({ sbHits: ["https://example.test/"] }), at);
+    expect(hit.evidence[0].code).toBe("SAFE_BROWSING_HIT");
+    expect(JSON.stringify(hit)).not.toContain("secret-key");
+  });
+});

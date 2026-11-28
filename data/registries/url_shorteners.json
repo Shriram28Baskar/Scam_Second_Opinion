@@ -1,0 +1,21 @@
+{
+  "note": "Known URL-shortener domains (§6.3a.5 shortener rule, CURATED_LIST class). When the redirect resolver cannot expand one of these, the required URL checks are SKIPPED (SHORTENER_UNRESOLVED).",
+  "rows": [
+    { "domain": "bit.ly", "source_url": "https://bit.ly/", "verified_at": null },
+    { "domain": "bitly.com", "source_url": "https://bitly.com/", "verified_at": null },
+    { "domain": "tinyurl.com", "source_url": "https://tinyurl.com/", "verified_at": null },
+    { "domain": "t.co", "source_url": "https://t.co/", "verified_at": null },
+    { "domain": "goo.gl", "source_url": "https://goo.gl/", "verified_at": null },
+    { "domain": "is.gd", "source_url": "https://is.gd/", "verified_at": null },
+    { "domain": "cutt.ly", "source_url": "https://cutt.ly/", "verified_at": null },
+    { "domain": "rb.gy", "source_url": "https://rb.gy/", "verified_at": null },
+    { "domain": "shorturl.at", "source_url": "https://shorturl.at/", "verified_at": null },
+    { "domain": "t.ly", "source_url": "https://t.ly/", "verified_at": null },
+    { "domain": "ow.ly", "source_url": "https://ow.ly/", "verified_at": null },
+    { "domain": "buff.ly", "source_url": "https://buff.ly/", "verified_at": null },
+    { "domain": "rebrand.ly", "source_url": "https://rebrand.ly/", "verified_at": null },
+    { "domain": "tiny.cc", "source_url": "https://tiny.cc/", "verified_at": null },
+    { "domain": "s.id", "source_url": "https://s.id/", "verified_at": null },
+    { "domain": "shorte.st", "source_url": "https://shorte.st/", "verified_at": null }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "note": "OTP/PIN/CVV REQUEST rule (§6.3 otp_request). A match needs a secret term AND a request verb in the same sentence, and no negation in that sentence (so a bank's own 'never share your OTP' SMS does not match). hi/ta lists are drafts: native-speaker review pending (§15 item 2).",
+  "terms": {
+    "en": ["otp", "one time password", "one-time password", "pin", "upi pin", "mpin", "cvv", "password", "verification code", "security code"],
+    "hi": ["ओटीपी", "पिन", "पासवर्ड", "कोड"],
+    "ta": ["ஓடிபி", "பின்", "கடவுச்சொல்", "குறியீடு"]
+  },
+  "requests": {
+    "en": ["share", "send", "tell", "forward", "give", "provide", "enter", "type", "read out", "reply with", "batao", "bataiye", "bhejo", "bhejiye", "boliye"],
+    "hi": ["बताइए", "बताएं", "बताओ", "बताइये", "भेजें", "भेजो", "भेजिए", "शेयर करें", "दीजिए", "दें", "बोलिए"],
+    "ta": ["சொல்லுங்கள்", "சொல்லவும்", "அனுப்புங்கள்", "அனுப்பவும்", "பகிரவும்", "பகிருங்கள்", "கொடுங்கள்", "sollunga", "anuppunga"]
+  },
+  "negations": {
+    "en": ["do not share", "don't share", "dont share", "never share", "do not disclose", "never ask", "never asks", "will never", "only when", "only to send", "only for sending", "not share", "do not tell", "don't tell", "kisi ko na", "share na kare", "share mat"],
+    "hi": ["साझा न करें", "शेयर न करें", "किसी को न बताएं", "किसी को ना बताएं", "कभी नहीं", "न बताएं", "मत बताइए", "मत बताओ"],
+    "ta": ["பகிர வேண்டாம்", "யாருடனும் பகிர", "சொல்ல வேண்டாம்", "ஒருபோதும்"]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "note": "Finance / investment / KYC context (§6.2, §6.3a.4 C4). Establishes claim-dependent severities deterministically. 'investment' is the subset used by the @valid UPI rule. hi/ta lists are drafts, native review pending.",
+  "investment": {
+    "en": ["trading", "stock", "stocks", "share market", "ipo", "demat", "invest", "investment", "returns", "profit", "intraday", "f&o", "option trading", "mutual fund", "portfolio", "sebi", "nifty", "sensex", "vip group", "institutional account", "crypto", "forex", "bitcoin", "usdt", "mt4", "mt5"],
+    "hi": ["निवेश", "शेयर बाजार", "शेयर मार्केट", "ट्रेडिंग", "मुनाफा", "मुनाफ़ा", "रिटर्न", "आईपीओ", "डीमैट", "म्यूचुअल फंड"],
+    "ta": ["முதலீடு", "பங்குச் சந்தை", "பங்கு", "வர்த்தகம்", "லாபம்", "டிரேடிங்"]
+  },
+  "kyc_banking": {
+    "en": ["kyc", "pan card", "aadhaar", "aadhar", "bank account", "account blocked", "account will be blocked", "loan", "credit card", "debit card", "net banking", "upi", "refund", "electricity bill", "bill payment"],
+    "hi": ["केवाईसी", "खाता", "बैंक", "लोन", "ऋण", "बिजली बिल", "आधार", "पैन"],
+    "ta": ["கேஒய்சி", "வங்கி", "கணக்கு", "கடன்", "மின் கட்டணம்", "ஆதார்"]
+  }
+}

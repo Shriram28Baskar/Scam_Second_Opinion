@@ -1,0 +1,13 @@
+{
+  "note": "Claimed-authority list (§6.2). 'government' entries establish a claim to BE (or speak for) a government body: fake_gov_domain becomes required; FOREIGN_NUMBER_INDIAN_CLAIM eligible. Regulators that legitimate businesses routinely MENTION (SEBI, RBI, Aadhaar: 'SEBI registered', 'RBI approved', 'link your Aadhaar') are deliberately NOT here: mentioning a regulator is not claiming to be one. 'organisation' entries are banks/couriers/brands (PERSONAL_UPI_FOR_ORG eligible). Latin entries match on word boundaries.",
+  "government": {
+    "en": ["cbi", "enforcement directorate", "ncb", "narcotics", "trai", "department of telecom", "customs", "cyber crime", "cybercrime", "cyber cell", "police", "supreme court", "high court", "income tax", "uidai", "electricity board", "tneb", "bescom", "msedcl", "government of india", "ministry", "arrest warrant", "digital arrest"],
+    "hi": ["सीबीआई", "पुलिस", "आयकर", "कस्टम", "सुप्रीम कोर्ट", "अदालत", "बिजली विभाग", "सरकार"],
+    "ta": ["சிபிஐ", "காவல்", "போலீஸ்", "வருமான வரி", "சுங்க", "உச்ச நீதிமன்ற", "மின்சார வாரிய", "அரசு"]
+  },
+  "organisation": {
+    "en": ["sbi", "state bank", "hdfc", "icici", "axis bank", "kotak", "pnb", "bank of baroda", "canara bank", "paytm", "phonepe", "google pay", "amazon", "flipkart", "fedex", "dhl", "blue dart", "india post", "zerodha", "groww", "upstox", "angel one", "airtel", "jio", "vodafone", "bsnl", "lic"],
+    "hi": ["बैंक", "डाक विभाग"],
+    "ta": ["வங்கி", "அஞ்சல்"]
+  }
+}

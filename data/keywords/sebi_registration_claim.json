@@ -1,0 +1,13 @@
+{
+  "note": "Keyword-only SEBI registration claim (§6.3a.4). Used only when NO SEBI-format number was extracted. Makes sebi_register required + SKIPPED (CANT_VERIFY floor); never produces SEBI_REG_NOT_FOUND. Known false-alarm source: forwarded news about SEBI rules (reported in M6). hi/ta drafts, native review pending.",
+  "phrases": {
+    "en": ["sebi registered", "sebi-registered", "registered with sebi", "sebi approved", "sebi-approved", "approved by sebi", "sebi certified", "sebi licensed", "sebi registration"],
+    "hi": ["सेबी पंजीकृत", "सेबी रजिस्टर्ड", "सेबी से पंजीकृत", "सेबी द्वारा मान्यता"],
+    "ta": ["செபி பதிவு", "செபியில் பதிவு", "செபி அங்கீகார"]
+  },
+  "negations": {
+    "en": ["not sebi registered", "not registered with sebi", "not sebi-registered", "unregistered", "fake sebi"],
+    "hi": ["पंजीकृत नहीं", "रजिस्टर्ड नहीं"],
+    "ta": ["பதிவு செய்யப்படவில்லை"]
+  }
+}

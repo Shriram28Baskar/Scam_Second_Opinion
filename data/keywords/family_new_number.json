@@ -1,0 +1,8 @@
+{
+  "note": "Family-impersonation 'new number' phrases (§7.4 trigger). Deterministic. hi/ta drafts, native review pending.",
+  "phrases": {
+    "en": ["my new number", "this is my new number", "new number", "changed my number", "lost my phone", "phone is broken", "save this number", "old number not working", "mera naya number", "naya number"],
+    "hi": ["मेरा नया नंबर", "नया नंबर", "फोन खो गया", "नंबर बदल"],
+    "ta": ["என் புது நம்பர்", "புது நம்பர்", "புதிய எண்", "போன் தொலைந்து"]
+  }
+}
