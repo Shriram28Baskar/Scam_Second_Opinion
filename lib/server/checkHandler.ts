@@ -9,9 +9,10 @@ import { analyze, MAX_CORRECTIONS, type AnalyzeDeps, type AnalyzeInput } from ".
 import { inputRef } from "../pipeline/checks/common";
 import { MAX_INPUT_CHARS } from "../pipeline/normalize";
 import { buildReport } from "../pipeline/respond";
-import type { AnalysisResult, Confirmation } from "../pipeline/types";
-import { openCheckToken, sealCheckToken } from "../security/checkToken";
+import type { AnalysisResult } from "../pipeline/types";
+import { sealCheckToken } from "../security/checkToken";
 import { redact } from "../security/redact";
+import { resolveConfirmation } from "./confirmFlow";
 import { rateLimit } from "./rateLimit";
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -226,13 +227,15 @@ export async function handleConfirm(req: Request, deps: AnalyzeDeps, limitPerHou
   if (!parsed.success) return json({ error: "invalid_request", issues: parsed.error.issues.map((i) => `${i.path.join(".")}:${i.message}`) }, 400);
   if (parsed.data.answer !== "no" && parsed.data.corrections?.length) return json({ error: "invalid_request", issues: ["corrections:only_with_no"] }, 400);
 
-  const opened = openCheckToken(parsed.data.token, opts.confirm.key);
-  if (!opened.ok) return opened.code === "TOKEN_EXPIRED" ? json({ error: "confirm_expired" }, 410) : json({ error: "confirm_invalid" }, 400);
-  // Yes → CONFIRMED; No → REJECTED (+ typed corrections); Skip → treated like no answer (TIMED_OUT).
-  const state: Confirmation = parsed.data.answer === "yes" ? "CONFIRMED" : parsed.data.answer === "no" ? "REJECTED" : "TIMED_OUT";
-  const confirmations = Object.fromEntries(opened.payload.pending.map((ref) => [ref, state]));
-  const result = await runAnalyze({ text: opened.payload.text, origin: "ocr", confirmations, corrections: parsed.data.corrections, language: opened.payload.lang }, deps);
-  if (result instanceof Response) return result;
+  let outcome;
+  try {
+    outcome = await resolveConfirmation(parsed.data.token, parsed.data.answer, parsed.data.corrections, deps, opts.confirm.key);
+  } catch (e) {
+    console.error(JSON.stringify({ event: "check_failed", error: e instanceof Error ? e.name : "unknown" }));
+    return json({ error: "analysis_failed" }, 500);
+  }
+  if (!outcome.ok) return outcome.code === "TOKEN_EXPIRED" ? json({ error: "confirm_expired" }, 410) : json({ error: "confirm_invalid" }, 400);
+  const result = outcome.result;
   console.log(JSON.stringify({ event: "confirm_answered", answer: parsed.data.answer, corrections: parsed.data.corrections?.length ?? 0 }));
-  return verdictResponse(result, "confirm", opened.payload.lang, started, { readText: redact(opened.payload.text).slice(0, 1000), answered: parsed.data.answer });
+  return verdictResponse(result, "confirm", outcome.lang, started, { readText: redact(outcome.text).slice(0, 1000), answered: parsed.data.answer });
 }

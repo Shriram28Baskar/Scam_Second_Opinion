@@ -190,3 +190,22 @@ describe("end to end: live RBI page → planIngest → SQL → lookups", () => {
     expect(byName.rows[0]?.name).toBe("Dream Trade");
   });
 });
+
+describe("0003 chat state", () => {
+  it("chat_sessions: keyed by a 64-hex user key, server-only, purged after expiry", async () => {
+    await expect(db.query("insert into chat_sessions (user_key, session, expires_at) values ('919876543210', '{}'::jsonb, now())")).rejects.toThrow(/check constraint/);
+    await db.query("insert into chat_sessions (user_key, session, expires_at) values ($1, '{\"lang\":\"ta\"}'::jsonb, now() - interval '1 hour')", [hex("a")]);
+    await db.query("insert into chat_sessions (user_key, session, expires_at) values ($1, '{}'::jsonb, now() + interval '1 hour')", [hex("b")]);
+    await db.query("insert into processed_messages (provider, message_id, received_at) values ('whatsapp','old', now() - interval '30 days'), ('whatsapp','new', now())");
+    const purged = await db.query<{ r: { sessions: number; processed_messages: number } }>("select purge_expired_chat_state() as r");
+    expect(purged.rows[0].r).toEqual({ sessions: 1, processed_messages: 1 });
+    for (const role of ["anon", "authenticated"]) {
+      await expect(asRole(db, role, () => db.query("select 1 from chat_sessions"))).rejects.toThrow(/permission denied/);
+      await expect(asRole(db, role, () => db.query("select purge_expired_chat_state()"))).rejects.toThrow(/permission denied/);
+    }
+  });
+  it("processed_messages: the same provider message id can be claimed once", async () => {
+    await db.query("insert into processed_messages (provider, message_id) values ('telegram','u1')");
+    await expect(db.query("insert into processed_messages (provider, message_id) values ('telegram','u1')")).rejects.toThrow(/duplicate key/);
+  });
+});

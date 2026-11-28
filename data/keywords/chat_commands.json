@@ -1,0 +1,11 @@
+{
+  "_note": "Chat commands (spec §9.3) and stay-in-scope phrases (§9.4), en/hi/ta. Matched on the whole message after trimming, lowercasing and dropping trailing punctuation. hi/ta entries are machine-drafted: native review pending (§9.1). Not used by any verdict check.",
+  "help": ["help", "menu", "start", "/start", "/help", "मदद", "सहायता", "உதவி"],
+  "language": ["language", "lang", "/language", "भाषा", "மொழி"],
+  "paid": ["paid", "/paid", "i paid", "i already paid", "already paid", "money gone", "मैंने पैसे दे दिए", "पैसे दे दिए", "पैसे भेज दिए", "पैसे चले गए", "பணம் கொடுத்தேன்", "பணம் அனுப்பிவிட்டேன்", "பணம் போய்விட்டது"],
+  "delete": ["delete my data", "/delete", "delete data", "मेरा डेटा मिटाओ", "मेरा डेटा हटाओ", "என் தகவலை அழி"],
+  "guardian": ["guardian", "/guardian", "add guardian", "family", "परिवार", "अभिभावक", "குடும்பம்", "பாதுகாவலர்"],
+  "stop_alerts": ["stop alerts", "/stop", "अलर्ट बंद", "எச்சரிக்கை நிறுத்து"],
+  "greetings": ["hi", "hello", "hey", "hii", "namaste", "नमस्ते", "नमस्कार", "हेलो", "வணக்கம்", "ஹலோ"],
+  "off_topic": ["write a poem", "tell me a joke", "what's the weather", "what is the weather", "who are you", "what can you do", "how are you", "कविता लिखो", "चुटकुला सुनाओ", "मौसम कैसा है", "கவிதை எழுது", "ஜோக் சொல்லு", "வானிலை எப்படி"]
+}

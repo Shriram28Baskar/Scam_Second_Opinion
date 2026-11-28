@@ -7,7 +7,15 @@ import { EMPTY_REGISTRY_STORE, type RegistryStore } from "../pipeline/checks/reg
 import { safeHop } from "../security/ssrf";
 import { decodeTokenKey } from "../security/checkToken";
 import type { CheckOptions } from "./checkHandler";
+import { createHmac } from "node:crypto";
+import type { CoreDeps } from "../channels/core";
+import { MemoryChannelStore } from "../channels/memoryStore";
+import { SupabaseChannelStore } from "../channels/supabaseStore";
+import { TelegramClient } from "../channels/telegram";
+import type { ChannelId, ChannelStore } from "../channels/types";
+import { WhatsAppClient } from "../channels/whatsapp";
 import { SupabaseRegistryStore } from "./registryStore";
+import type { TelegramWebhookDeps, WhatsAppWebhookDeps } from "./webhooks";
 import { createServerSupabase } from "./supabase";
 
 /** Primary model, then a distinct fallback model (§4.1). Model ids come from env only. */
@@ -33,6 +41,41 @@ export function checkOptions(env: Env): CheckOptions {
     visionProviders: visionProviders(env),
     confirm: key && env.OCR_CONFIRM_TIMEOUT_SECONDS ? { key, ttlSeconds: env.OCR_CONFIRM_TIMEOUT_SECONDS } : undefined,
   };
+}
+
+/** Keyed hash of a chat user id. Never a plain hash: ids are low-entropy and enumerable. */
+export function userKeyFn(env: Env): ((channel: ChannelId, userId: string) => string) | null {
+  if (!env.USER_ID_HMAC_KEY) return null;
+  const key = Buffer.from(env.USER_ID_HMAC_KEY, "base64");
+  return (channel, userId) => createHmac("sha256", key).update(`user:${channel}:${userId}`).digest("hex");
+}
+
+let channelStoreSingleton: ChannelStore | undefined;
+/** Supabase when configured (needs migrations 0001 + 0003); otherwise per-instance memory. */
+export function channelStore(env: Env): ChannelStore {
+  const key = supabaseServerKey(env);
+  channelStoreSingleton ??= env.SUPABASE_URL && key ? new SupabaseChannelStore(createServerSupabase(env.SUPABASE_URL, key)) : new MemoryChannelStore();
+  return channelStoreSingleton;
+}
+
+function coreDeps(env: Env): Omit<CoreDeps, "fetchMedia"> | null {
+  const userKey = userKeyFn(env);
+  if (!userKey) return null;
+  const opts = checkOptions(env);
+  return { analyze: serverDeps(), store: channelStore(env), userKey, vision: opts.visionProviders ?? [], confirm: opts.confirm, limitPerHour: env.CHANNEL_RATE_LIMIT_PER_HOUR, log: (e) => console.log(JSON.stringify(e)) };
+}
+
+export function whatsappDeps(env: Env): WhatsAppWebhookDeps | null {
+  const core = coreDeps(env);
+  if (!core || !env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_APP_SECRET || !env.WHATSAPP_VERIFY_TOKEN) return null;
+  const client = new WhatsAppClient({ accessToken: env.WHATSAPP_ACCESS_TOKEN, phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID, graphVersion: env.WHATSAPP_GRAPH_VERSION });
+  return { appSecret: env.WHATSAPP_APP_SECRET, verifyToken: env.WHATSAPP_VERIFY_TOKEN, client, core };
+}
+
+export function telegramDeps(env: Env): TelegramWebhookDeps | null {
+  const core = coreDeps(env);
+  if (!core || !env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) return null;
+  return { secret: env.TELEGRAM_WEBHOOK_SECRET, client: new TelegramClient(env.TELEGRAM_BOT_TOKEN), core };
 }
 
 let registrySingleton: RegistryStore | undefined;

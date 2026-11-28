@@ -37,6 +37,19 @@ const EnvSchema = z.object({
   /** Deprecated name, accepted as a fallback for SUPABASE_SECRET_KEY. */
   SUPABASE_SERVICE_ROLE_KEY: optionalSecret,
   CHECK_RATE_LIMIT_PER_HOUR: z.coerce.number().int().positive().max(10_000).default(30),
+  CHANNEL_RATE_LIMIT_PER_HOUR: z.coerce.number().int().positive().max(10_000).default(30),
+  /** HMAC key for chat user ids (WhatsApp BSUID / Telegram chat id): ≥ 32 random bytes, base64. Channels are off without it. */
+  USER_ID_HMAC_KEY: optionalSecret.refine((v) => v === undefined || Buffer.from(v, "base64").length >= 32, "must decode to >= 32 bytes"),
+  // WhatsApp Cloud API (§5). All four are needed to enable the webhook.
+  WHATSAPP_ACCESS_TOKEN: optionalSecret,
+  WHATSAPP_PHONE_NUMBER_ID: optionalSecret.refine((v) => v === undefined || /^\d{5,32}$/.test(v), "digits only"),
+  WHATSAPP_APP_SECRET: optionalSecret,
+  WHATSAPP_VERIFY_TOKEN: optionalSecret.refine((v) => v === undefined || v.length >= 16, "use at least 16 characters"),
+  /** Graph API version; Meta's docs used v27.0 on 2026-11-28. */
+  WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v27.0"),
+  // Telegram mirror (P1). secret_token: 1-256 chars of A-Z a-z 0-9 _ - (Bot API); we require ≥ 24.
+  TELEGRAM_BOT_TOKEN: optionalSecret,
+  TELEGRAM_WEBHOOK_SECRET: optionalSecret.refine((v) => v === undefined || /^[A-Za-z0-9_-]{24,256}$/.test(v), "24-256 chars of A-Z a-z 0-9 _ -"),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -71,5 +84,7 @@ export function integrationStatus(env: Env = getEnv()) {
     confirmQuestion: !!(env.CHECK_TOKEN_KEY && env.OCR_CONFIRM_TIMEOUT_SECONDS),
     safeBrowsing: !!env.SAFE_BROWSING_API_KEY,
     registries: !!(env.SUPABASE_URL && supabaseServerKey(env)),
+    whatsapp: !!(env.USER_ID_HMAC_KEY && env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_APP_SECRET && env.WHATSAPP_VERIFY_TOKEN),
+    telegram: !!(env.USER_ID_HMAC_KEY && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET),
   };
 }

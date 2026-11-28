@@ -25,6 +25,15 @@ describe("i18n completeness (§12.4)", () => {
     for (const code of emitted) expect(en[`evidence.${code}`], code).toBeTruthy();
   });
 
+  it("chat button labels fit WhatsApp's 20-character reply-button title limit in every language", () => {
+    for (const lang of LANGUAGES) {
+      for (const [k, v] of Object.entries(DICTIONARIES[lang])) {
+        // Count code points and UTF-16 units; both must fit (Meta does not say which it counts).
+        if (k.startsWith("btn.")) expect(Math.max([...v].length, v.length), `${lang}:${k} = ${v}`).toBeLessThanOrEqual(20);
+      }
+    }
+  });
+
   it("never uses the word 'safe' (except the product name Google Safe Browsing)", () => {
     for (const lang of LANGUAGES) {
       for (const [k, v] of Object.entries(DICTIONARIES[lang])) {

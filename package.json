@@ -13,6 +13,7 @@
     "test:pg": "supabase test db",
     "manifest": "node scripts/build-manifest.mjs",
     "ingest": "node --env-file-if-exists=.env.local --import ./scripts/ts-hooks.mjs scripts/ingest-registry.mts",
+    "telegram:webhook": "node --env-file-if-exists=.env.local --import ./scripts/ts-hooks.mjs scripts/telegram-set-webhook.mts",
     "check": "npm run typecheck && npm run lint && npm run test && npm run test:db && npm run build"
   },
   "engines": {

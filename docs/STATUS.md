@@ -38,8 +38,13 @@
 - **Registries**: `SupabaseRegistryStore` plus `npm run ingest` (RBI `--fetch`, SEBI
   `--file`). Migrations `supabase/migrations/0001_core.sql` and `0002_evidence_provenance.sql`
   are written and tested on PGlite (Postgres 17), but are **not applied** anywhere.
+- **Chat channels**: `/api/whatsapp/webhook` (GET handshake, signed POST) and
+  `/api/telegram/webhook` (secret header) share one core: commands in en/hi/ta, the
+  stay-in-scope reply, verdicts with [Tell me more] [I already paid], and the screenshot
+  confirm question as buttons. Enabled by `USER_ID_HMAC_KEY` plus each channel's tokens.
+  Voice notes reply "not yet" until Day 4.
 - **Quality gate**: `npm run check` (typecheck, lint with zero warnings,
-  218 unit tests, 19 database tests on PGlite, production build) passes.
+  251 unit tests, 21 database tests on PGlite, production build) passes.
 
 ## Owner checklist (≈ 20 minutes, unlocks the strongest demo)
 

@@ -1,0 +1,201 @@
+// WhatsApp Cloud API adapter (§5). Shapes per Meta's docs (read 2026-11-28):
+//   webhooks/create-webhook-endpoint, webhooks/reference/messages (+ /image, /audio),
+//   messages/text-messages, messages/interactive-reply-buttons-messages, messages/send-messages,
+//   messages/mark-message-as-read, typing-indicators, business-phone-numbers/media,
+//   business-scoped-user-ids.
+// Users are identified by BSUID (from_user_id / contacts[].user_id), because `from` / `wa_id` can be
+// omitted since 2026. Nothing here logs message content or user ids.
+
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import type { Button, Incoming, Outgoing } from "./types";
+
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+// ---- Webhook verification ----
+
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
+
+/** X-Hub-Signature-256: "sha256=<hex HMAC-SHA256 of the RAW body, keyed with the app secret>". */
+export function verifyWhatsAppSignature(rawBody: Uint8Array | string, header: string | null, appSecret: string): boolean {
+  if (!header || !header.startsWith("sha256=")) return false;
+  const given = header.slice(7).toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(given)) return false;
+  const expected = createHmac("sha256", appSecret).update(rawBody).digest("hex");
+  return safeEqual(given, expected);
+}
+
+/** GET handshake: echo hub.challenge only when hub.mode=subscribe and the verify token matches. */
+export function verifyWhatsAppChallenge(params: URLSearchParams, verifyToken: string): string | null {
+  const mode = params.get("hub.mode");
+  const token = params.get("hub.verify_token") ?? "";
+  const challenge = params.get("hub.challenge");
+  if (mode !== "subscribe" || !challenge || !/^[A-Za-z0-9_-]{1,512}$/.test(challenge)) return null;
+  return safeEqual(token, verifyToken) ? challenge : null;
+}
+
+// ---- Inbound parsing ----
+
+const Contact = z.object({ wa_id: z.string().optional(), user_id: z.string().optional() }).passthrough();
+const Message = z
+  .object({
+    id: z.string().min(1).max(256),
+    from: z.string().optional(),
+    from_user_id: z.string().optional(),
+    type: z.string(),
+    text: z.object({ body: z.string() }).optional(),
+    image: z.object({ id: z.string(), mime_type: z.string().optional(), caption: z.string().optional() }).passthrough().optional(),
+    audio: z.object({ id: z.string(), mime_type: z.string().optional(), voice: z.boolean().optional() }).passthrough().optional(),
+    interactive: z.object({ type: z.string(), button_reply: z.object({ id: z.string(), title: z.string().optional() }).optional() }).passthrough().optional(),
+    button: z.object({ payload: z.string().optional(), text: z.string().optional() }).passthrough().optional(),
+    context: z.object({ forwarded: z.boolean().optional(), frequently_forwarded: z.boolean().optional() }).passthrough().optional(),
+  })
+  .passthrough();
+const Webhook = z.object({
+  object: z.literal("whatsapp_business_account"),
+  entry: z.array(
+    z.object({
+      changes: z.array(
+        z.object({
+          field: z.string(),
+          value: z
+            .object({
+              messaging_product: z.literal("whatsapp").optional(),
+              contacts: z.array(Contact).optional(),
+              messages: z.array(Message).optional(),
+            })
+            .passthrough(),
+        }),
+      ),
+    }),
+  ),
+});
+
+export type ParseResult = { ok: true; messages: Incoming[] } | { ok: false };
+
+/** Parse a verified webhook body. Status updates and other fields are ignored (not errors). */
+export function parseWhatsAppWebhook(body: unknown): ParseResult {
+  const parsed = Webhook.safeParse(body);
+  if (!parsed.success) return { ok: false };
+  const out: Incoming[] = [];
+  for (const entry of parsed.data.entry) {
+    for (const change of entry.changes) {
+      if (change.field !== "messages") continue;
+      const contacts = change.value.contacts ?? [];
+      for (const m of change.value.messages ?? []) {
+        const contact = contacts.find((c) => (m.from_user_id && c.user_id === m.from_user_id) || (m.from && c.wa_id === m.from)) ?? (contacts.length === 1 ? contacts[0] : undefined);
+        const bsuid = m.from_user_id ?? contact?.user_id;
+        const phone = m.from ?? contact?.wa_id;
+        const userId = bsuid ?? phone;
+        if (!userId) continue; // no way to identify or answer the sender
+        // Reply to the phone number when we have it, else to the BSUID (`recipient`).
+        const replyTo = phone ? { kind: "wa_id" as const, value: phone } : { kind: "bsuid" as const, value: bsuid as string };
+        const common = { channel: "whatsapp" as const, messageId: m.id, userId, replyTo, forwarded: !!(m.context?.forwarded || m.context?.frequently_forwarded) };
+        if (m.type === "text" && m.text) out.push({ ...common, kind: "text", text: m.text.body });
+        else if (m.type === "image" && m.image) out.push({ ...common, kind: "image", mediaId: m.image.id, mimeType: m.image.mime_type, caption: m.image.caption });
+        else if (m.type === "audio" && m.audio) out.push({ ...common, kind: "audio", mediaId: m.audio.id, mimeType: m.audio.mime_type, voice: !!m.audio.voice });
+        else if (m.type === "interactive" && m.interactive?.button_reply) out.push({ ...common, kind: "button", buttonId: m.interactive.button_reply.id });
+        else if (m.type === "button" && m.button?.payload) out.push({ ...common, kind: "button", buttonId: m.button.payload });
+        else out.push({ ...common, kind: "unsupported", providerType: m.type.slice(0, 32) });
+      }
+    }
+  }
+  return { ok: true, messages: out };
+}
+
+// ---- Outbound ----
+
+const clip = (s: string, n: number) => ([...s].length <= n ? s : [...s].slice(0, n - 1).join("") + "…");
+
+/** Build the Messages API body. Limits: text ≤ 4096; interactive body ≤ 1024, ≤ 3 buttons, title ≤ 20, id ≤ 256. */
+export function buildWhatsAppMessage(to: Incoming["replyTo"], out: Outgoing): Record<string, unknown> {
+  const addressing = to.kind === "bsuid" ? { recipient: to.value } : { to: to.value };
+  const base = { messaging_product: "whatsapp", recipient_type: "individual", ...addressing };
+  if (!out.buttons?.length) return { ...base, type: "text", text: { preview_url: false, body: clip(out.text, 4096) } };
+  const buttons = out.buttons.slice(0, 3).map((b: Button) => ({ type: "reply", reply: { id: b.id.slice(0, 256), title: clip(b.title, 20) } }));
+  return { ...base, type: "interactive", interactive: { type: "button", body: { text: clip(out.text, 1024) }, action: { buttons } } };
+}
+
+export interface WhatsAppConfig {
+  accessToken: string;
+  phoneNumberId: string;
+  graphVersion: string;
+}
+
+/** Media URLs come from Meta's API; the bearer token is only ever sent to Meta-owned hosts. */
+const MEDIA_HOST_SUFFIXES = [".fbsbx.com", ".facebook.com", ".whatsapp.net", ".fbcdn.net"];
+
+export class WhatsAppClient {
+  private readonly base: string;
+  constructor(
+    private readonly cfg: WhatsAppConfig,
+    private readonly fetchImpl: FetchLike = fetch,
+  ) {
+    if (!/^v\d+\.\d+$/.test(cfg.graphVersion)) throw new Error("WHATSAPP_GRAPH_VERSION must look like v27.0");
+    this.base = `https://graph.facebook.com/${cfg.graphVersion}`;
+  }
+
+  private auth(): Record<string, string> {
+    return { authorization: `Bearer ${this.cfg.accessToken}` };
+  }
+
+  async send(to: Incoming["replyTo"], out: Outgoing): Promise<{ ok: boolean; status: number; errorCode?: number }> {
+    const res = await this.fetchImpl(`${this.base}/${encodeURIComponent(this.cfg.phoneNumberId)}/messages`, {
+      method: "POST",
+      headers: { ...this.auth(), "content-type": "application/json" },
+      body: JSON.stringify(buildWhatsAppMessage(to, out)),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) return { ok: true, status: res.status };
+    const err = (await res.json().catch(() => null)) as { error?: { code?: number } } | null;
+    return { ok: false, status: res.status, errorCode: err?.error?.code };
+  }
+
+  /** Mark as read and show "typing…" (dismissed on reply or after 25 s). Best effort. */
+  async markReadTyping(messageId: string): Promise<void> {
+    await this.fetchImpl(`${this.base}/${encodeURIComponent(this.cfg.phoneNumberId)}/messages`, {
+      method: "POST",
+      headers: { ...this.auth(), "content-type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", status: "read", message_id: messageId, typing_indicator: { type: "text" } }),
+      signal: AbortSignal.timeout(5_000),
+    }).catch(() => undefined);
+  }
+
+  /** GET /<MEDIA_ID> → short-lived url → bytes (bearer), refusing more than maxBytes. */
+  async fetchMedia(mediaId: string, maxBytes: number): Promise<{ bytes: Uint8Array; mimeType?: string } | null> {
+    if (!/^[A-Za-z0-9_.-]{1,128}$/.test(mediaId)) return null;
+    const meta = await this.fetchImpl(`${this.base}/${mediaId}?phone_number_id=${encodeURIComponent(this.cfg.phoneNumberId)}`, { headers: this.auth(), signal: AbortSignal.timeout(10_000) });
+    if (!meta.ok) return null;
+    const info = (await meta.json().catch(() => null)) as { url?: string; mime_type?: string; file_size?: number | string } | null;
+    if (!info?.url || !URL.canParse(info.url)) return null;
+    const u = new URL(info.url);
+    if (u.protocol !== "https:" || !MEDIA_HOST_SUFFIXES.some((s) => u.hostname.endsWith(s))) return null;
+    if (Number(info.file_size ?? 0) > maxBytes) return null;
+    const res = await this.fetchImpl(u.toString(), { headers: this.auth(), redirect: "error", signal: AbortSignal.timeout(15_000) });
+    if (!res.ok || !res.body) return null;
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let off = 0;
+    for (const c of chunks) {
+      bytes.set(c, off);
+      off += c.byteLength;
+    }
+    return { bytes, mimeType: info.mime_type };
+  }
+}
