@@ -134,13 +134,20 @@ function requestOnce(url: string, method: "HEAD" | "GET"): Promise<HopResult> {
         headers: { "user-agent": "ScamSecondOpinion-LinkChecker/1.0", accept: "*/*" },
       },
       (res) => {
+        clearTimeout(deadline);
         const loc = res.headers.location;
         resolve({ status: res.statusCode ?? 0, location: Array.isArray(loc) ? loc[0] : loc });
         res.destroy(); // never read the body
       },
     );
+    // `timeout` above is an IDLE timeout; a server trickling bytes could hold it open forever.
+    // This is the TOTAL deadline for the hop.
+    const deadline = setTimeout(() => req.destroy(new Error("TIMEOUT")), HOP_TIMEOUT_MS);
     req.on("timeout", () => req.destroy(new Error("TIMEOUT")));
-    req.on("error", reject);
+    req.on("error", (e) => {
+      clearTimeout(deadline);
+      reject(e);
+    });
     req.end();
   });
 }

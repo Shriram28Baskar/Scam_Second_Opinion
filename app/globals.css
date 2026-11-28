@@ -108,3 +108,52 @@ th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line
   .verdict { animation: rise 180ms ease-out; }
   @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 }
+
+/* Screenshot input */
+.drop {
+  margin: 12px 0 0; padding: 16px; border: 2px dashed var(--line); border-radius: 10px;
+  display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; position: relative;
+}
+.drop:focus-within, .drop:hover { border-color: var(--brand); }
+.drop.has-file { border-style: solid; border-color: var(--brand); }
+.drop-label { font-weight: 600; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.file { font: inherit; font-size: 0.9rem; max-width: 100%; min-height: 44px; }
+.file:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.field-error { color: var(--scam); font-weight: 600; margin: 8px 0 0; }
+.link-button {
+  font: inherit; background: none; border: 0; padding: 8px 4px; min-height: 44px; color: var(--brand);
+  text-decoration: underline; cursor: pointer;
+}
+.link-button:disabled { opacity: 0.55; cursor: not-allowed; }
+textarea:disabled { opacity: 0.5; }
+
+/* The confirm question: the one thing to answer before anything else (§6.3a.4) */
+.confirm { border: 3px solid var(--brand); }
+.confirm h3 { font-size: 1.3rem; margin: 0 0 12px; }
+.confirm h3:focus { outline: none; }
+.confirm h3:focus-visible { outline: 3px solid var(--brand); outline-offset: 4px; }
+.confirm-values { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
+.confirm-values li {
+  font-size: 1.15rem; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line);
+  letter-spacing: 0.02em;
+}
+.confirm-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.confirm-actions .primary { margin-left: 0; }
+.secondary {
+  font: inherit; font-weight: 700; padding: 12px 22px; border-radius: 10px; min-height: 48px; cursor: pointer;
+  background: transparent; color: var(--brand); border: 2px solid var(--brand);
+}
+.secondary:disabled { opacity: 0.55; cursor: not-allowed; }
+.confirm-type { display: grid; gap: 8px; }
+.confirm-type label { font-weight: 600; }
+.confirm-type input {
+  font: inherit; font-size: 1.1rem; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
+  background: transparent; color: inherit; min-height: 48px; width: 100%;
+}
+.confirm-type input:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.read summary { cursor: pointer; color: var(--brand); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.read-text { margin: 4px 0 12px; padding: 8px 12px; border-left: 4px solid var(--line); white-space: pre-wrap; color: var(--muted); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .confirm { animation: rise 180ms ease-out; }
+}

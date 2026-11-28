@@ -220,6 +220,47 @@ describe("OCR confirm-question decision (§6.3a.4)", () => {
     expect(VERDICT(r.verdict)).toBeLessThan(VERDICT(confirmed.verdict));
   });
 
+  it("No (rejected) with nothing typed → that value's checks are SKIPPED with no evidence; never NO_SIGNS_FOUND", async () => {
+    const text = "Download our trading app https://vip-trade.example/app/VIPTrade.apk";
+    const ref = "url:https://vip-trade.example/app/VIPTrade.apk";
+    const r = await analyze({ text, origin: "ocr", confirmations: { [ref]: "REJECTED" } }, deps());
+    const onUrl = r.checks.filter((c) => c.input.kind === "url");
+    expect(onUrl.length).toBeGreaterThan(0);
+    for (const c of onUrl) {
+      expect(c.status).toBe("SKIPPED");
+      expect(c.errorCode).toBe("INPUT_REJECTED_BY_USER");
+      expect(c.evidence).toEqual([]);
+    }
+    expect(r.verdict).not.toBe("NO_SIGNS_FOUND");
+    expect(r.pendingConfirmation).toBeUndefined(); // already answered: never ask twice
+  });
+
+  it("No, then a typed correction → the typed value is checked as user_typed_correction (no confirm needed)", async () => {
+    const text = "Download our trading app https://vip-trade.example/app/VIPTrade.apk";
+    const r = await analyze(
+      { text, origin: "ocr", confirmations: { "url:https://vip-trade.example/app/VIPTrade.apk": "REJECTED" }, corrections: ["https://vip-trade.example/app/VIPTrade2.apk"] },
+      deps(),
+    );
+    const typed = r.checks.find((c) => c.checkId === "sideload_app" && c.input.origin === "user_typed_correction");
+    expect(typed?.input.value).toBe("https://vip-trade.example/app/VIPTrade2.apk");
+    expect(typed?.evidence[0]?.severity).toBe("HARD");
+    expect(r.verdict).toBe("SCAM");
+    expect(r.pendingConfirmation).toBeUndefined();
+  });
+
+  it("timed out → the unconfirmed verdict stands and nothing is asked again", async () => {
+    const text = "Download our trading app https://vip-trade.example/app/VIPTrade.apk";
+    const pending = await analyze({ text, origin: "ocr" }, deps());
+    const timedOut = await analyze({ text, origin: "ocr", confirmations: { "url:https://vip-trade.example/app/VIPTrade.apk": "TIMED_OUT" } }, deps());
+    expect(timedOut.verdict).toBe(pending.verdict);
+    expect(timedOut.pendingConfirmation).toBeUndefined();
+  });
+
+  it("corrections are add-only and must contain an extractable value", async () => {
+    const r = await analyze({ text: "Hello", origin: "ocr", corrections: ["no value here"] }, deps());
+    expect(r.checks.some((c) => c.input.origin === "user_typed_correction")).toBe(false);
+  });
+
   it("does not ask when the verdict does not depend on the read value", async () => {
     const r = await analyze({ text: "Share your OTP now", origin: "ocr" }, deps());
     expect(r.pendingConfirmation).toBeUndefined();

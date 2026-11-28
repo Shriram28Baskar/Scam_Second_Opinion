@@ -29,8 +29,17 @@
   | `tactic_analysis` (Gemini) | needs a key and a model id |
   | `sebi_register` / `rbi_alert_list` | need Supabase plus ingest |
 
+- **Screenshots**: `POST /api/check` also takes `multipart/form-data` with `image`
+  (PNG/JPEG/WebP, max 4 MB, magic bytes checked). Gemini vision transcribes it, the text
+  goes through the same extractors with origin `ocr`, and when the verdict depends on a
+  value read from the image the reply carries one confirm question. The answer goes to
+  `POST /api/check/confirm` (Yes / No + typed value / Skip). Needs `GEMINI_API_KEY`, plus
+  `CHECK_TOKEN_KEY` and `OCR_CONFIRM_TIMEOUT_SECONDS` for the question.
+- **Registries**: `SupabaseRegistryStore` plus `npm run ingest` (RBI `--fetch`, SEBI
+  `--file`). Migrations `supabase/migrations/0001_core.sql` and `0002_evidence_provenance.sql`
+  are written and tested on PGlite (Postgres 17), but are **not applied** anywhere.
 - **Quality gate**: `npm run check` (typecheck, lint with zero warnings,
-  146 unit tests, production build) passes.
+  218 unit tests, 19 database tests on PGlite, production build) passes.
 
 ## Owner checklist (≈ 20 minutes, unlocks the strongest demo)
 

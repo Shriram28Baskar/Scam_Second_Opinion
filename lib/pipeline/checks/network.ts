@@ -220,7 +220,20 @@ export interface RedirectOutcome {
   shortenerUnresolved: boolean;
 }
 
-export async function resolveRedirects(u: InputValue, hop: HopFetcher, checkedAt: string): Promise<RedirectOutcome> {
+/** Overall time budget for one link's redirect chain (each hop also has its own deadline). */
+export const REDIRECT_BUDGET_MS = 6000;
+
+function withinBudget<T>(p: Promise<T>, msLeft: number): Promise<T> {
+  if (msLeft <= 0) return Promise.reject(new Error("TIMEOUT"));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const t = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("TIMEOUT")), msLeft);
+  });
+  return Promise.race([p, t]).finally(() => clearTimeout(timer));
+}
+
+export async function resolveRedirects(u: InputValue, hop: HopFetcher, checkedAt: string, budgetMs = REDIRECT_BUDGET_MS): Promise<RedirectOutcome> {
+  const startedAt = Date.now();
   const failSource = (failure: ValidationFailure) => sourceRef("redirect_resolver", "THIRD_PARTY_API", { checkedAt, failures: [failure] });
   const short = isShortener(u.value);
   const chain: string[] = [u.value];
@@ -229,7 +242,7 @@ export async function resolveRedirects(u: InputValue, hop: HopFetcher, checkedAt
     for (let i = 0; i < MAX_REDIRECTS; i++) {
       const policy = urlPolicyError(current);
       if (policy) throw new Error(policy);
-      const res = await hop(current);
+      const res = await withinBudget(hop(current), budgetMs - (Date.now() - startedAt));
       if (res.status >= 300 && res.status < 400 && res.location) {
         const next = normalizeUrl(new URL(res.location, current).toString());
         if (!next) throw new Error("INVALID_REDIRECT");

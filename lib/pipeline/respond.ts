@@ -34,6 +34,9 @@ export interface Report {
   couldntCheck: string[];
   conflicting: string[];
   pendingConfirmation: { kind: string; value: string }[];
+  /** Localised confirm-question texts (§6.3a.4); present only when a question is pending. */
+  confirmPrompt?: { question: string; yes: string; no: string; skip: string; typeHint: string };
+  readFromImageLabel: string;
   paidHelp: string;
   footer: string;
 }
@@ -94,6 +97,10 @@ export function buildReport(r: AnalysisResult, lang: Language = r.language): Rep
     couldntCheck: couldntCheckKeys.map((k) => t(lang, k)),
     conflicting: [...new Set(r.contradictions.map((c) => t(lang, `contradiction.${c.kind}`)))],
     pendingConfirmation: (r.pendingConfirmation ?? []).map((i) => ({ kind: i.kind, value: redact(i.value) })),
+    confirmPrompt: r.pendingConfirmation?.length
+      ? { question: t(lang, "ui.confirmQuestion"), yes: t(lang, "ui.confirmYes"), no: t(lang, "ui.confirmNo"), skip: t(lang, "ui.confirmSkip"), typeHint: t(lang, "ui.confirmTypeHint") }
+      : undefined,
+    readFromImageLabel: t(lang, "ui.readFromImage"),
     paidHelp: t(lang, "ui.paid"),
     footer: t(lang, "ui.footer"),
   };

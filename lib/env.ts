@@ -19,6 +19,12 @@ const EnvSchema = z.object({
   GEMINI_MODEL_FAST: optionalSecret,
   /** Second model id tried when the first fails (provider fallback, §4.1). */
   GEMINI_MODEL_FALLBACK: optionalSecret,
+  /** Model id for screenshots; falls back to GEMINI_MODEL_FAST. */
+  GEMINI_MODEL_VISION: optionalSecret,
+  /** AES-256-GCM key for confirm-question tokens: at least 32 random bytes, base64. */
+  CHECK_TOKEN_KEY: optionalSecret.refine((v) => v === undefined || Buffer.from(v, "base64").length >= 32, "must decode to >= 32 bytes"),
+  /** U2 (§6.3a.4): required for the confirm question, no default. Unset → never ask. */
+  OCR_CONFIRM_TIMEOUT_SECONDS: z.coerce.number().int().min(30).max(3600).optional().or(z.literal("").transform(() => undefined)),
   SAFE_BROWSING_API_KEY: optionalSecret,
   SUPABASE_URL: z
     .string()
@@ -61,6 +67,8 @@ export function supabaseServerKey(env: Env = getEnv()): string | undefined {
 export function integrationStatus(env: Env = getEnv()) {
   return {
     llm: !!(env.GEMINI_API_KEY && env.GEMINI_MODEL_FAST),
+    vision: !!(env.GEMINI_API_KEY && (env.GEMINI_MODEL_VISION ?? env.GEMINI_MODEL_FAST)),
+    confirmQuestion: !!(env.CHECK_TOKEN_KEY && env.OCR_CONFIRM_TIMEOUT_SECONDS),
     safeBrowsing: !!env.SAFE_BROWSING_API_KEY,
     registries: !!(env.SUPABASE_URL && supabaseServerKey(env)),
   };

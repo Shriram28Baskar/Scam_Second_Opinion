@@ -1,21 +1,41 @@
-// Framework-free handler for POST /api/check so it can be unit-tested with a
-// plain Request. Validates input, rate-limits, runs the pipeline and returns a
+// Framework-free handlers for POST /api/check and POST /api/check/confirm so they can be
+// unit-tested with a plain Request. Validates input, rate-limits, runs the pipeline and returns a
 // redacted report. Never returns scores, weights or raw upstream errors.
 
 import { z } from "zod";
-import { analyze, type AnalyzeDeps } from "../pipeline";
+import type { LlmProvider } from "../llm/provider";
+import { MAX_IMAGE_BYTES, transcribeImage } from "../llm/vision";
+import { analyze, MAX_CORRECTIONS, type AnalyzeDeps, type AnalyzeInput } from "../pipeline";
+import { inputRef } from "../pipeline/checks/common";
 import { MAX_INPUT_CHARS } from "../pipeline/normalize";
 import { buildReport } from "../pipeline/respond";
-import type { AnalysisResult } from "../pipeline/types";
+import type { AnalysisResult, Confirmation } from "../pipeline/types";
+import { openCheckToken, sealCheckToken } from "../security/checkToken";
 import { redact } from "../security/redact";
 import { rateLimit } from "./rateLimit";
 
 const MAX_BODY_BYTES = 64 * 1024;
+const LANGS = ["en", "hi", "ta"] as const;
+type Lang = (typeof LANGS)[number];
 
 export const CheckRequest = z.object({
   text: z.string().trim().min(1, "empty").max(MAX_INPUT_CHARS, "too_long"),
-  language: z.enum(["en", "hi", "ta"]).optional(),
+  language: z.enum(LANGS).optional(),
 });
+
+export const ConfirmRequest = z.object({
+  token: z.string().min(1).max(48_000),
+  answer: z.enum(["yes", "no", "skip"]),
+  /** Values typed after "No" (§6.3a.4). */
+  corrections: z.array(z.string().trim().min(1).max(200)).max(MAX_CORRECTIONS).optional(),
+});
+
+export interface CheckOptions {
+  /** Vision-capable providers; screenshots are refused when empty. */
+  visionProviders?: LlmProvider[];
+  /** Confirm-question support (§6.3a.4). Absent → never ask; reply with the unconfirmed verdict. */
+  confirm?: { key: Buffer; ttlSeconds: number };
+}
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -24,9 +44,49 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
-function clientKey(req: Request): string {
-  const fwd = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return fwd || req.headers.get("x-real-ip") || "unknown";
+/**
+ * Rate-limit identity. Forwarding headers are client-controlled unless a trusted proxy
+ * overwrites them. Vercel does ("Vercel overwrites this header and does not forward external
+ * IPs to prevent IP spoofing", vercel.com/docs/headers/request-headers), so they are trusted
+ * only on Vercel or when TRUST_PROXY_HEADERS=1. Otherwise all clients share one bucket.
+ */
+export function clientKey(req: Request, trustProxyHeaders = process.env.VERCEL === "1" || process.env.TRUST_PROXY_HEADERS === "1"): string {
+  if (!trustProxyHeaders) return "untrusted-client";
+  const ip = (req.headers.get("x-vercel-forwarded-for") ?? req.headers.get("x-forwarded-for"))?.split(",")[0]?.trim();
+  return ip || req.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+/** Read a request body as bytes, refusing more than maxBytes without buffering it first. */
+export async function readBodyBytesCapped(req: Request, maxBytes: number): Promise<{ ok: true; bytes: Uint8Array } | { ok: false }> {
+  const declared = Number(req.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > maxBytes) return { ok: false };
+  if (!req.body) return { ok: true, bytes: new Uint8Array() };
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      return { ok: false };
+    }
+    chunks.push(value);
+  }
+  const buf = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    buf.set(c, off);
+    off += c.byteLength;
+  }
+  return { ok: true, bytes: buf };
+}
+
+/** Read a request body as UTF-8 text with the same cap. */
+export async function readBodyCapped(req: Request, maxBytes: number): Promise<{ ok: true; text: string } | { ok: false }> {
+  const r = await readBodyBytesCapped(req, maxBytes);
+  return r.ok ? { ok: true, text: new TextDecoder().decode(r.bytes) } : { ok: false };
 }
 
 /** Public, explainable view of the checks ("Tell me more"). No weights, no scores. */
@@ -41,40 +101,28 @@ export function publicChecks(r: AnalysisResult) {
   }));
 }
 
-export async function handleCheck(req: Request, deps: AnalyzeDeps, limitPerHour: number): Promise<Response> {
-  const started = Date.now();
-  if (!(req.headers.get("content-type") ?? "").includes("application/json")) return json({ error: "unsupported_media_type" }, 415);
-  const limited = rateLimit(clientKey(req), limitPerHour);
-  if (!limited.allowed) return json({ error: "rate_limited" }, 429, { "retry-after": String(limited.retryAfterSec) });
-
-  const raw = await req.text();
-  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return json({ error: "payload_too_large" }, 413);
-  let body: unknown;
+async function runAnalyze(input: AnalyzeInput, deps: AnalyzeDeps): Promise<AnalysisResult | Response> {
   try {
-    body = JSON.parse(raw);
-  } catch {
-    return json({ error: "invalid_json" }, 400);
-  }
-  const parsed = CheckRequest.safeParse(body);
-  if (!parsed.success) return json({ error: "invalid_request", issues: parsed.error.issues.map((i) => `${i.path.join(".")}:${i.message}`) }, 400);
-
-  let result: AnalysisResult;
-  try {
-    result = await analyze({ text: parsed.data.text, language: parsed.data.language }, deps);
+    return await analyze(input, deps);
   } catch (e) {
     // Structured, content-free error event. The check never "passes" on failure.
     console.error(JSON.stringify({ event: "check_failed", error: e instanceof Error ? e.name : "unknown" }));
     return json({ error: "analysis_failed" }, 500);
   }
-  const report = buildReport(result, parsed.data.language ?? result.language);
+}
+
+function verdictResponse(result: AnalysisResult, input: "text" | "image" | "confirm", language: Lang | undefined, started: number, extra: Record<string, unknown> = {}): Response {
+  const report = buildReport(result, language ?? result.language);
   console.log(
     JSON.stringify({
       event: "verdict",
+      input,
       verdict: result.verdict,
       floor: result.floor.verdict,
       emergency: result.emergency,
       coverageComplete: result.coverage.complete,
       evidenceCodes: result.evidence.map((e) => e.code),
+      confirmAsked: !!extra.confirm,
       llm: result.llm?.status,
       ms: Date.now() - started,
     }),
@@ -87,6 +135,104 @@ export async function handleCheck(req: Request, deps: AnalyzeDeps, limitPerHour:
     coverage: { complete: result.coverage.complete, incomplete: result.coverage.incomplete.map((i) => ({ checkId: i.checkId, reason: i.reason })) },
     checks: publicChecks(result),
     versions: { pipeline: result.versions.pipelineVersion, fusion: result.versions.fusionVersion, prompt: result.versions.promptVersion, extractor: result.versions.extractorVersion },
+    ...extra,
     ms: Date.now() - started,
   });
+}
+
+function parseLanguage(v: FormDataEntryValue | null): { ok: true; lang: Lang | undefined } | { ok: false } {
+  if (v === null || v === "") return { ok: true, lang: undefined };
+  return typeof v === "string" && (LANGS as readonly string[]).includes(v) ? { ok: true, lang: v as Lang } : { ok: false };
+}
+
+/** Screenshot path: transcribe → analyze with origin "ocr" → at most one confirm question. The image is never stored. */
+async function handleImage(req: Request, deps: AnalyzeDeps, opts: CheckOptions, started: number): Promise<Response> {
+  const read = await readBodyBytesCapped(req, MAX_IMAGE_BYTES + 64 * 1024);
+  if (!read.ok) return json({ error: "payload_too_large" }, 413);
+  let form: FormData;
+  try {
+    form = await new Response(read.bytes as BodyInit, { headers: { "content-type": req.headers.get("content-type") ?? "" } }).formData();
+  } catch {
+    return json({ error: "invalid_form" }, 400);
+  }
+  const lang = parseLanguage(form.get("language"));
+  if (!lang.ok) return json({ error: "invalid_request", issues: ["language:invalid"] }, 400);
+  const file = form.get("image");
+  if (!(file instanceof Blob)) return json({ error: "invalid_request", issues: ["image:missing"] }, 400);
+
+  const vision = await transcribeImage(new Uint8Array(await file.arrayBuffer()), file.type || undefined, opts.visionProviders ?? []);
+  if (!vision.ok) {
+    console.log(JSON.stringify({ event: "image_unreadable", code: vision.code }));
+    const status = vision.code === "IMAGE_TOO_LARGE" ? 413 : vision.code === "MODEL_NOT_CONFIGURED" ? 503 : 422;
+    return json({ error: "image_unreadable", code: vision.code }, status);
+  }
+  const result = await runAnalyze({ text: vision.text, origin: "ocr", language: lang.lang }, deps);
+  if (result instanceof Response) return result;
+
+  const pending = result.pendingConfirmation ?? [];
+  let confirm: Record<string, unknown> | undefined;
+  if (pending.length && opts.confirm) {
+    const token = sealCheckToken({ text: vision.text, lang: lang.lang, pending: pending.map(inputRef) }, opts.confirm.key, opts.confirm.ttlSeconds);
+    confirm = { token, values: pending.map((i) => ({ kind: i.kind, value: redact(i.value) })), expiresInSeconds: opts.confirm.ttlSeconds };
+  }
+  // What we read, shown back to the user (redacted): the honesty feature, never a verdict input.
+  return verdictResponse(result, "image", lang.lang, started, {
+    readText: redact(vision.text).slice(0, 1000),
+    confirm,
+    confirmUnavailable: pending.length > 0 && !opts.confirm,
+  });
+}
+
+export async function handleCheck(req: Request, deps: AnalyzeDeps, limitPerHour: number, opts: CheckOptions = {}): Promise<Response> {
+  const started = Date.now();
+  const ct = (req.headers.get("content-type") ?? "").toLowerCase();
+  const isImage = ct.startsWith("multipart/form-data");
+  if (!isImage && !ct.includes("application/json")) return json({ error: "unsupported_media_type" }, 415);
+  const limited = rateLimit(clientKey(req), limitPerHour);
+  if (!limited.allowed) return json({ error: "rate_limited" }, 429, { "retry-after": String(limited.retryAfterSec) });
+  if (isImage) return handleImage(req, deps, opts, started);
+
+  const read = await readBodyCapped(req, MAX_BODY_BYTES);
+  if (!read.ok) return json({ error: "payload_too_large" }, 413);
+  let body: unknown;
+  try {
+    body = JSON.parse(read.text);
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+  const parsed = CheckRequest.safeParse(body);
+  if (!parsed.success) return json({ error: "invalid_request", issues: parsed.error.issues.map((i) => `${i.path.join(".")}:${i.message}`) }, 400);
+  const result = await runAnalyze({ text: parsed.data.text, language: parsed.data.language }, deps);
+  if (result instanceof Response) return result;
+  return verdictResponse(result, "text", parsed.data.language, started);
+}
+
+/** POST /api/check/confirm: re-run fusion with the user's answer (§6.3a.4). Nothing is stored server-side. */
+export async function handleConfirm(req: Request, deps: AnalyzeDeps, limitPerHour: number, opts: CheckOptions = {}): Promise<Response> {
+  const started = Date.now();
+  if (!(req.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) return json({ error: "unsupported_media_type" }, 415);
+  if (!opts.confirm) return json({ error: "confirm_unavailable" }, 503);
+  const limited = rateLimit(clientKey(req), limitPerHour);
+  if (!limited.allowed) return json({ error: "rate_limited" }, 429, { "retry-after": String(limited.retryAfterSec) });
+  const read = await readBodyCapped(req, MAX_BODY_BYTES);
+  if (!read.ok) return json({ error: "payload_too_large" }, 413);
+  let body: unknown;
+  try {
+    body = JSON.parse(read.text);
+  } catch {
+    return json({ error: "invalid_json" }, 400);
+  }
+  const parsed = ConfirmRequest.safeParse(body);
+  if (!parsed.success) return json({ error: "invalid_request", issues: parsed.error.issues.map((i) => `${i.path.join(".")}:${i.message}`) }, 400);
+  if (parsed.data.answer !== "no" && parsed.data.corrections?.length) return json({ error: "invalid_request", issues: ["corrections:only_with_no"] }, 400);
+
+  const opened = openCheckToken(parsed.data.token, opts.confirm.key);
+  if (!opened.ok) return opened.code === "TOKEN_EXPIRED" ? json({ error: "confirm_expired" }, 410) : json({ error: "confirm_invalid" }, 400);
+  // Yes → CONFIRMED; No → REJECTED (+ typed corrections); Skip → treated like no answer (TIMED_OUT).
+  const state: Confirmation = parsed.data.answer === "yes" ? "CONFIRMED" : parsed.data.answer === "no" ? "REJECTED" : "TIMED_OUT";
+  const confirmations = Object.fromEntries(opened.payload.pending.map((ref) => [ref, state]));
+  const result = await runAnalyze({ text: opened.payload.text, origin: "ocr", confirmations, corrections: parsed.data.corrections, language: opened.payload.lang }, deps);
+  if (result instanceof Response) return result;
+  console.log(JSON.stringify({ event: "confirm_answered", answer: parsed.data.answer, corrections: parsed.data.corrections?.length ?? 0 }));
+  return verdictResponse(result, "confirm", opened.payload.lang, started, { readText: redact(opened.payload.text).slice(0, 1000), answered: parsed.data.answer });
 }

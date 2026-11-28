@@ -6,6 +6,8 @@ export interface LlmRequest {
   system: string;
   input: string;
   jsonSchema: object;
+  /** Optional inline image (screenshots, §6.1). Never stored by us; sent with store:false. */
+  image?: { mimeType: "image/png" | "image/jpeg" | "image/webp"; base64: string };
 }
 
 export interface LlmResponse {

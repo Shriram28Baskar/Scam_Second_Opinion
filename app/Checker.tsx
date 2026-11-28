@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 type Line = { code: string; text: string; reliability: string; finding: string; source: { name: string; asOf?: string }; limitations: string[] };
 type Report = {
@@ -15,11 +15,33 @@ type Report = {
   couldntCheck: string[];
   conflicting: string[];
   pendingConfirmation: { kind: string; value: string }[];
+  confirmPrompt?: { question: string; yes: string; no: string; skip: string; typeHint: string };
+  readFromImageLabel: string;
   paidHelp: string;
   footer: string;
 };
 type CheckRow = { checkId: string; status: string; required: boolean; errorCode?: string; input: { kind: string; value?: string }; source?: { name: string; freshness: string; validationPassed: boolean; failures: string[] } };
-type ApiResponse = { report: Report; checks: CheckRow[]; coverage: { complete: boolean }; ms: number } | { error: string };
+type Confirm = { token: string; values: { kind: string; value: string }[]; expiresInSeconds: number };
+type ApiResponse =
+  | { report: Report; checks: CheckRow[]; coverage: { complete: boolean }; ms: number; readText?: string; confirm?: Confirm; answered?: string }
+  | { error: string; code?: string };
+
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+// Plain, actionable messages. Codes come from the API; nothing here is shown verbatim from a server error.
+const ERRORS: Record<string, string> = {
+  rate_limited: "Too many checks from this connection. Please try again in a little while.",
+  payload_too_large: "That file is too big. Use a screenshot under 4 MB.",
+  confirm_expired: "That question has expired. Please check the screenshot again.",
+  confirm_invalid: "That answer could not be matched to your screenshot. Please check it again.",
+  UNSUPPORTED_IMAGE: "Please choose a PNG, JPEG or WebP screenshot.",
+  IMAGE_TYPE_MISMATCH: "This file is not the kind of image its name says. Please take a fresh screenshot.",
+  NO_TEXT_FOUND: "I couldn't find any text in that image. Try a clearer screenshot, or paste the message instead.",
+  MODEL_NOT_CONFIGURED: "Screenshot reading isn't set up on this server yet. Please paste the message as text.",
+  network: "Couldn't reach the checker. Check your connection and try again.",
+};
+const errorText = (e: { error: string; code?: string }) => ERRORS[e.code ?? ""] ?? ERRORS[e.error] ?? "Something went wrong. Please try again.";
 
 const SAMPLES: { label: string; text: string }[] = [
   {
@@ -64,20 +86,45 @@ export default function Checker() {
   const [language, setLanguage] = useState<"" | "en" | "hi" | "ta">("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ApiResponse | null>(null);
+  const [image, setImage] = useState<File | null>(null);
+  const [imageError, setImageError] = useState("");
+  const [typing, setTyping] = useState(false);
+  const [correction, setCorrection] = useState("");
   const textId = useId();
   const langId = useId();
+  const fileId = useId();
+  const correctionId = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const questionRef = useRef<HTMLHeadingElement>(null);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!text.trim() || loading) return;
+  const ok = result && "report" in result ? result : null;
+  const r = ok?.report;
+  const pendingQuestion = ok?.confirm && r?.confirmPrompt ? { ...ok.confirm, prompt: r.confirmPrompt } : null;
+
+  // Move focus to the question so keyboard and screen-reader users land on it (§6.3a.4).
+  const questionToken = pendingQuestion?.token;
+  useEffect(() => {
+    if (questionToken) questionRef.current?.focus();
+  }, [questionToken]);
+
+  function pickImage(f: File | null | undefined) {
+    setImageError("");
+    if (!f) return;
+    if (!IMAGE_TYPES.includes(f.type)) return setImageError(ERRORS.UNSUPPORTED_IMAGE);
+    if (f.size > MAX_IMAGE_BYTES) return setImageError(ERRORS.payload_too_large);
+    setImage(f);
+  }
+
+  function clearImage() {
+    setImage(null);
+    setImageError("");
+    if (fileInput.current) fileInput.current.value = "";
+  }
+
+  async function call(url: string, init: RequestInit) {
     setLoading(true);
-    setResult(null);
     try {
-      const res = await fetch("/api/check", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(language ? { text, language } : { text }),
-      });
+      const res = await fetch(url, init);
       setResult((await res.json()) as ApiResponse);
     } catch {
       setResult({ error: "network" });
@@ -86,8 +133,29 @@ export default function Checker() {
     }
   }
 
-  const ok = result && "report" in result ? result : null;
-  const r = ok?.report;
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (loading || (!image && !text.trim())) return;
+    setResult(null);
+    setTyping(false);
+    setCorrection("");
+    if (image) {
+      const form = new FormData();
+      form.set("image", image);
+      if (language) form.set("language", language);
+      await call("/api/check", { method: "POST", body: form });
+    } else {
+      await call("/api/check", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(language ? { text, language } : { text }) });
+    }
+  }
+
+  async function answer(kind: "yes" | "no" | "skip") {
+    if (!pendingQuestion || loading) return;
+    const body = kind === "no" && correction.trim() ? { token: pendingQuestion.token, answer: kind, corrections: [correction.trim()] } : { token: pendingQuestion.token, answer: kind };
+    setTyping(false);
+    setCorrection("");
+    await call("/api/check/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  }
 
   return (
     <section className="checker" aria-labelledby="check-heading">
@@ -105,8 +173,41 @@ export default function Checker() {
           rows={6}
           maxLength={8000}
           placeholder="e.g. “Your account will be blocked today. Share the OTP to keep it active.”"
-          required
+          disabled={!!image}
+          required={!image}
         />
+        <div
+          className={`drop${image ? " has-file" : ""}`}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            pickImage(e.dataTransfer.files?.[0]);
+          }}
+        >
+          {image ? (
+            <>
+              <span>
+                Screenshot ready: <strong>{image.name}</strong>
+              </span>
+              <button type="button" className="link-button" onClick={clearImage}>
+                Remove screenshot
+              </button>
+            </>
+          ) : (
+            <>
+              <label htmlFor={fileId} className="drop-label">
+                Or check a screenshot
+                <span className="muted small"> PNG, JPEG or WebP, up to 4 MB. Drop it here or tap to choose.</span>
+              </label>
+              <input id={fileId} ref={fileInput} type="file" accept={IMAGE_TYPES.join(",")} className="file" onChange={(e) => pickImage(e.target.files?.[0])} />
+            </>
+          )}
+        </div>
+        {imageError && (
+          <p className="field-error" role="alert">
+            {imageError}
+          </p>
+        )}
         <div className="samples" role="group" aria-label="Try an example">
           <span className="muted">Try an example:</span>
           {SAMPLES.map((s) => (
@@ -125,8 +226,8 @@ export default function Checker() {
             <option value="hi">हिन्दी</option>
             <option value="ta">தமிழ்</option>
           </select>
-          <button type="submit" className="primary" disabled={loading || !text.trim()}>
-            {loading ? "Checking… 🔍" : "Check it"}
+          <button type="submit" className="primary" disabled={loading || (!image && !text.trim())}>
+            {loading ? "Checking… 🔍" : image ? "Check screenshot" : "Check it"}
           </button>
         </div>
       </form>
@@ -134,8 +235,53 @@ export default function Checker() {
       <div aria-live="polite">
         {result && "error" in result && (
           <div className="card error" role="alert">
-            {result.error === "rate_limited" ? "Too many checks from this connection. Please try again later." : "Something went wrong. Please try again."}
+            {errorText(result)}
           </div>
+        )}
+
+        {pendingQuestion && (
+          <section className="card confirm" aria-labelledby="confirm-q">
+            <h3 id="confirm-q" ref={questionRef} tabIndex={-1}>
+              {pendingQuestion.prompt.question}
+            </h3>
+            <ul className="confirm-values">
+              {pendingQuestion.values.map((v) => (
+                <li key={`${v.kind}:${v.value}`} className="mono">
+                  {v.value}
+                </li>
+              ))}
+            </ul>
+            {typing ? (
+              <form
+                className="confirm-type"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void answer("no");
+                }}
+              >
+                <label htmlFor={correctionId}>{pendingQuestion.prompt.typeHint}</label>
+                <input id={correctionId} className="mono" value={correction} onChange={(e) => setCorrection(e.target.value)} maxLength={200} autoComplete="off" spellCheck={false} autoFocus />
+                <div className="row">
+                  <button type="submit" className="primary" disabled={loading}>
+                    Check again
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="confirm-actions">
+                <button type="button" className="primary" onClick={() => void answer("yes")} disabled={loading}>
+                  {pendingQuestion.prompt.yes}
+                </button>
+                <button type="button" className="secondary" onClick={() => setTyping(true)} disabled={loading}>
+                  {pendingQuestion.prompt.no}
+                </button>
+                <button type="button" className="link-button" onClick={() => void answer("skip")} disabled={loading}>
+                  {pendingQuestion.prompt.skip}
+                </button>
+              </div>
+            )}
+            <p className="muted small">Until you answer, I treat these values as unconfirmed, so the result below may change.</p>
+          </section>
         )}
 
         {r && ok && (
@@ -156,8 +302,15 @@ export default function Checker() {
             {r.action && <p className="action">{r.action}</p>}
             <p className="body">{r.body}</p>
 
-            {r.pendingConfirmation.length > 0 && (
-              <p className="note">Please confirm: {r.pendingConfirmation.map((p) => p.value).join(", ")}</p>
+            {r.pendingConfirmation.length > 0 && !pendingQuestion && (
+              <p className="note">I read these values from the image but couldn&apos;t confirm them with you: {r.pendingConfirmation.map((p) => p.value).join(", ")}</p>
+            )}
+
+            {ok.readText && (
+              <details className="read">
+                <summary>{r.readFromImageLabel}</summary>
+                <blockquote className="read-text">{ok.readText}</blockquote>
+              </details>
             )}
 
             <details className="more">

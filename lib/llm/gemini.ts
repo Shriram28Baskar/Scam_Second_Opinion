@@ -56,7 +56,13 @@ export class GeminiProvider implements LlmProvider {
         body: JSON.stringify({
           model: this.modelId,
           system_instruction: req.system,
-          input: req.input,
+          // Inline image: [{type:"text"}, {type:"image", data, mime_type}] per the image-understanding docs.
+          input: req.image
+            ? [
+                { type: "text", text: req.input },
+                { type: "image", data: req.image.base64, mime_type: req.image.mimeType },
+              ]
+            : req.input,
           store: false,
           response_format: { type: "text", mime_type: "application/json", schema: req.jsonSchema },
         }),

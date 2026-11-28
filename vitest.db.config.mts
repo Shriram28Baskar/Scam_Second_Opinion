@@ -1,5 +1,6 @@
-// Database test configuration (`npm run test:db`). Runs against the local
-// Supabase stack. Files run one at a time because tests share one database.
+// Database test configuration (`npm run test:db`). Runs the spec §8.1 database
+// tests against in-process Postgres 17 (PGlite) with every migration applied; no
+// Docker or hosted database. Two-session concurrency tests are out of scope here.
 import { defaultExclude, defineConfig } from "vitest/config";
 
 export default defineConfig({

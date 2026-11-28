@@ -27,9 +27,16 @@ export interface AnalyzeInput {
   origin?: "message_text" | "ocr" | "stt";
   /** Confirmation outcomes for model-read values, keyed by `${kind}:${value}`. */
   confirmations?: Record<string, Confirmation>;
+  /**
+   * Values the user typed after answering "No" to a confirm question (§6.3a.4). Each is run through
+   * the same deterministic extractors with origin `user_typed_correction`. Add-only (P5).
+   */
+  corrections?: string[];
   /** Reply-language preference; defaults to the detected language. */
   language?: Language;
 }
+
+export const MAX_CORRECTIONS = 5;
 
 export interface AnalyzeDeps {
   providers: LlmProvider[];
@@ -95,10 +102,19 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
   const language = req.language ?? detectLanguage(text).language;
 
   const extraction = extractEntities(text, origin);
-  const inputs = extraction.inputs.map((i) => {
-    const c = req.confirmations?.[inputRef(i)];
-    return c ? { ...i, confirmation: c } : i;
-  });
+  const typed = (req.corrections ?? [])
+    .slice(0, MAX_CORRECTIONS)
+    .flatMap((t) => extractEntities(normalizeText(t).slice(0, 500), "user_typed_correction").inputs);
+  const inputs = [
+    ...extraction.inputs.map((i) => {
+      const c = req.confirmations?.[inputRef(i)];
+      return c ? { ...i, confirmation: c } : i;
+    }),
+    ...typed,
+  ];
+  // "No" to a confirm question: checks on that value still run (so they stay required and coverage
+  // stays incomplete) but become SKIPPED with no evidence (§6.3a.4).
+  const rejected = new Set(inputs.filter((i) => i.confirmation === "REJECTED").map(inputRef));
   const claims = establishClaims(text);
 
   // LLM analysis runs in parallel with network checks.
@@ -135,6 +151,9 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
     rs.map((r) => {
       const ref = inputRef(r.input);
       const withFrom = resolvedFrom.has(ref) ? { ...r, resolvedFrom: resolvedFrom.get(ref) } : r;
+      if (rejected.has(ref) || rejected.has(`url:${resolvedFrom.get(ref) ?? ""}`)) {
+        return { ...withFrom, status: "SKIPPED" as const, errorCode: "INPUT_REJECTED_BY_USER", evidence: [], identityUnresolved: false };
+      }
       return unresolvedShort.has(ref) && SHORTENER_SKIPPED.has(r.checkId) ? { ...withFrom, status: "SKIPPED" as const, errorCode: "SHORTENER_UNRESOLVED", evidence: [] } : withFrom;
     });
 

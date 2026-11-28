@@ -13,7 +13,7 @@
     "test:pg": "supabase test db",
     "manifest": "node scripts/build-manifest.mjs",
     "ingest": "node --env-file-if-exists=.env.local --import ./scripts/ts-hooks.mjs scripts/ingest-registry.mts",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run test:db && npm run build"
   },
   "engines": {
     "node": ">=26.13.1 <27"
@@ -38,6 +38,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.4.1",
     "@eslint/js": "10.0.1",
     "@next/eslint-plugin-next": "16.4.6",
     "@types/node": "26.6.11",

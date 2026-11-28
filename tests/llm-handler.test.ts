@@ -34,6 +34,19 @@ describe("Gemini response parsing fails closed", () => {
     expect(body.model).toBe("model-x");
     expect(body.response_format.mime_type).toBe("application/json");
   });
+  it("sends an image as an inline content part next to the text (image-understanding docs)", async () => {
+    let body: Record<string, unknown> = {};
+    const p = new GeminiProvider("k", "vision-model", async (_url, init) => {
+      body = JSON.parse(String(init!.body));
+      return Response.json({ steps: [{ type: "model_output", content: [{ type: "text", text: "{}" }] }] });
+    });
+    await p.generateJson({ system: "s", input: "Transcribe", jsonSchema: { type: "object" }, image: { mimeType: "image/png", base64: "iVBORw0KGgo=" } });
+    expect(body.input).toEqual([
+      { type: "text", text: "Transcribe" },
+      { type: "image", data: "iVBORw0KGgo=", mime_type: "image/png" },
+    ]);
+    expect(body.store).toBe(false);
+  });
   it("maps HTTP 429 to RATE_LIMITED", async () => {
     const p = new GeminiProvider("k", "m", async () => new Response("", { status: 429 }));
     await expect(p.generateJson({ system: "", input: "", jsonSchema: {} })).rejects.toThrow("RATE_LIMITED");
