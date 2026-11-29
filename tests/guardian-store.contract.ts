@@ -133,6 +133,22 @@ export function guardianStoreContract(name: string, make: () => Promise<Guardian
       expect(await s.actOnAlert(a2.id, ravi, "handling", T0 + 3 * MIN)).toMatchObject({ ok: true, first: false }); // incident already handled
     });
 
+    it("a guardian who left loses access to old alerts; withdrawn consent hides the callback number", async () => {
+      const { circleId } = (await invite("1")) as { circleId: string };
+      await s.acceptInvite(H("1"), priya, T0, 3);
+      await s.setPolicy(elder, "ALWAYS_HIGH", true, false, "guardian-consent-v1", T0);
+      await s.setCallbackPhone(elder, "v1.phone");
+      const a = alert({ circleId, guardianId: priya, providerMessageId: "wamid.R1" });
+      await s.insertAlert(a);
+      expect(await s.actOnAlert(a.id, priya, "details", T0)).toMatchObject({ ok: true, elderPhoneEnc: "v1.phone" });
+      await s.stopAlerts(elder, T0 + MIN); // the elder withdraws consent
+      expect(await s.actOnAlert(a.id, priya, "details", T0 + MIN)).toMatchObject({ ok: true, elderPhoneEnc: null });
+      await s.stopAlerts(priya, T0 + 2 * MIN); // Priya leaves the circle
+      expect(await s.actOnAlert(a.id, priya, "details", T0 + 2 * MIN)).toEqual({ ok: false });
+      expect(await s.actOnAlert(a.id, priya, "handling", T0 + 2 * MIN)).toEqual({ ok: false });
+      expect(await s.alertByProviderMessage("wamid.R1", priya)).toBeNull();
+    });
+
     it("re-alerts: URGENT, unacted, ≥ 10 min old, claimed exactly once per incident", async () => {
       const { circleId } = (await invite("1")) as { circleId: string };
       await s.acceptInvite(H("1"), priya, T0, 3);

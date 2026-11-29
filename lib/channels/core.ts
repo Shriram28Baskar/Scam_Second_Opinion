@@ -76,6 +76,12 @@ export function matchCommand(text: string): CommandName | null {
 
 /** Guardian invite links: WhatsApp prefilled "JOIN <code>", Telegram deep link "/start g_<code>". */
 const JOIN_RE = /^(?:\/start\s+g_|\/?join\s+)([A-Za-z0-9][A-Za-z0-9 -]{6,14})$/i;
+/** Invite-code attempts (typed or via Accept/Decline buttons) per user per hour. */
+const JOIN_ATTEMPTS_PER_HOUR = 10;
+/** An unfinished golden-hour flow expires after this; later messages are checked normally. */
+const PAID_FLOW_TTL_MS = 60 * 60_000;
+/** No repeat URGENT page for "I already paid" within this window (1930 is still shown every time). */
+const PAID_REPAGE_MS = 30 * 60_000;
 /** Free text this long during a prompt is a forwarded message to check, not an answer. */
 const MAX_ANSWER_CHARS = 300;
 
@@ -156,7 +162,10 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
   const lang: Language = session?.lang ?? textLang ?? "en";
   const receivedAt = d.receivedAt ?? Date.now();
   const g = d.guardian;
-  const who: Who = { channel: msg.channel, key, replyTo: msg.replyTo, name: msg.profileName, lang };
+  // Only an explicit language is ever stored for a user: the one they chose, or the language of their
+  // own typed command. Never the "en" default, and never the language of a message they forwarded.
+  const storeLang: Language | undefined = session?.lang ?? (msg.kind === "text" && !msg.forwarded && matchCommand(msg.text) ? textLang : undefined);
+  const who: Who = { channel: msg.channel, key, replyTo: msg.replyTo, name: msg.profileName, lang, storeLang };
   log({ event: "check_received", channel: msg.channel, kind: msg.kind, forwarded: !!msg.forwarded });
 
   /** Side effects that must not hold the reply. Failures are logged by name only. */
@@ -175,6 +184,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
       const l = id.slice(5) as Language;
       if (!["en", "hi", "ta"].includes(l)) return [{ text: t(lang, "chat.help") }];
       await saveSession(d, key, session, { lang: l });
+      if (g) later("touch_lang", () => g.touch({ ...who, lang: l, storeLang: l }));
       return [{ text: t(l, "chat.languageSet") }];
     }
     if (id === BUTTON_IDS.more) return [{ text: session?.more ?? t(lang, "chat.nothingMore") }];
@@ -200,7 +210,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
     const cmd = matchCommand(msg.text);
     const shortAnswer = !cmd && [...msg.text].length <= MAX_ANSWER_CHARS;
     if (session?.awaitingCorrection && session.pendingToken && !cmd) return answer("no", [msg.text.slice(0, 200)]);
-    if (session?.paid && shortAnswer) return paidAnswer({ text: msg.text });
+    if (session?.paid && shortAnswer && isPaidAnswer(session.paid, msg.text)) return paidAnswer({ text: msg.text });
     if (g && session?.awaitingPhone && shortAnswer) {
       await saveSession(d, key, session, { awaitingPhone: undefined });
       return g.savePhone(who, msg.text);
@@ -208,7 +218,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
     const join = msg.text.trim().match(JOIN_RE);
     if (join && !cmd) {
       if (!g) return [{ text: t(lang, "chat.notYet") }];
-      if (!rateLimit(`join:${key}`, 10).allowed) return [{ text: t(lang, "chat.rateLimited") }];
+      if (!rateLimit(`join:${key}`, JOIN_ATTEMPTS_PER_HOUR).allowed) return [{ text: t(lang, "chat.rateLimited") }];
       return g.joinPrompt(who, join[1]);
     }
     if (cmd === "help" || cmd === "greetings") return [{ text: t(lang, "chat.help") }];
@@ -290,6 +300,13 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
   return [{ text: t(lang, "chat.unsupported") }];
 
   // ---- helpers (closures over msg/session/key) ----
+  /** A prompt answer, not a new message to check: not forwarded, flow not expired, no links/numbers except at the payee step. */
+  function isPaidAnswer(st: PaidState, text: string): boolean {
+    if (msg.forwarded || receivedAt - st.startedAt > PAID_FLOW_TTL_MS) return false;
+    if (PAID_STEPS[st.step] === "payee") return true;
+    return !extractEntities(text.slice(0, MAX_ANSWER_CHARS)).inputs.some((i) => i.kind === "url" || i.kind === "phone" || i.kind === "upi" || i.kind === "sebi_reg_no");
+  }
+
   function limited(): boolean {
     return rateLimit(`chat:${key}`, d.limitPerHour).allowed;
   }
@@ -403,7 +420,11 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
     if (id === BUTTON_IDS.tell) return tellGuardian(gs);
     if (id === BUTTON_IDS.addFamily) return gs.startInvite(who);
     const inv = id.match(/^inv:([ad]):([A-Z0-9]{8})$/);
-    if (inv) return inv[1] === "a" ? gs.accept(who, inv[2]) : gs.decline(who, inv[2]);
+    if (inv) {
+      // Button ids are client-supplied: the same per-user budget as typed codes, so codes can't be guessed here.
+      if (!rateLimit(`join:${key}`, JOIN_ATTEMPTS_PER_HOUR).allowed) return [{ text: t(lang, "chat.rateLimited") }];
+      return inv[1] === "a" ? gs.accept(who, inv[2]) : gs.decline(who, inv[2]);
+    }
     const pol = id.match(/^pol:(ALWAYS_HIGH|ASK_ME_FIRST|ONLY_EMERGENCY)$/);
     if (pol) return gs.setPolicy(who, pol[1] as AlertPolicy);
     if (id === BTN.overrideOff) return gs.setPolicy(who, "override_off");
@@ -423,6 +444,18 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
 
   /** [Tell <guardian>]: the elder's explicit request for this one alert (also under ASK_ME_FIRST). */
   async function tellGuardian(gs: GuardianService): Promise<Outgoing[]> {
+    if (session?.paidAsk) {
+      // [Tell <guardian>] after "I already paid" without consent: the elder's explicit request.
+      const view = await gs.circleOf(who);
+      if (!view || view.circle.guardians.length === 0) return gs.startInvite(who);
+      later("paid_alert", async () => {
+        const reached = await gs.raise(view, { action: "alert", level: "URGENT", scope: "all" }, { paid: { at: receivedAt, details: [], lang } }, t(lang, "paid.told"), receivedAt);
+        if (reached === 0) await gs.elderCouldNotReach(who, view);
+      });
+      await saveSession(d, key, session, { paidAsk: undefined, paidPagedAt: receivedAt });
+      log({ event: "tell_guardian", paid: true });
+      return [{ text: t(lang, "paid.telling", { guardian: gs.guardianLabel(view, lang) }) }];
+    }
     const s = session?.seed;
     if (!s) return [{ text: t(lang, "chat.nothingMore") }];
     if (session?.told) return [{ text: t(lang, "guardian.telling", { guardian: gs.guardianLabel(await gs.circleOf(who), lang) }) }];
@@ -444,10 +477,22 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
   async function paidStart(): Promise<Outgoing[]> {
     log({ event: "paid_flow_started" });
     let extra = "";
+    let firstButtons: Button[] | undefined;
+    const patch: Partial<ChatSession> = {};
     if (g) {
       const view = await g.circleOf(who);
       const dec = g.decision(view, { kind: "paid" });
-      if (view && dec.action === "alert") {
+      const recentlyPaged = session?.paidPagedAt !== undefined && receivedAt - session.paidPagedAt < PAID_REPAGE_MS;
+      if (view && dec.action === "alert" && recentlyPaged) {
+        extra = "\n\n" + t(lang, "paid.alreadyTold", { guardian: g.guardianLabel(view, lang) });
+        log({ event: "paid_repage_skipped" });
+      } else if (view && dec.action === "ask") {
+        // No consent (never chosen, or "stop alerts"): offer, don't page (policy.ts).
+        extra = "\n\n" + t(lang, "guardian.ask", { guardian: g.guardianLabel(view, lang) });
+        firstButtons = [{ id: BUTTON_IDS.tell, title: clip20(t(lang, "btn.tell", { name: g.guardianLabel(view, lang) })) }];
+        patch.paidAsk = true;
+      } else if (view && dec.action === "alert") {
+        patch.paidPagedAt = receivedAt;
         extra = "\n\n" + t(lang, "paid.telling", { guardian: g.guardianLabel(view, lang) });
         later("paid_alert", async () => {
           const reached = await g.raise(view, dec, { paid: { at: receivedAt, details: [], lang } }, t(lang, "paid.told"), receivedAt);
@@ -456,9 +501,9 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
       }
     }
     // 1930 first, before any question (§7.5 step 1). tel:1930 for phones that linkify tel: URIs.
-    const first: Outgoing = { text: `📞 tel:1930\n${t(lang, "chat.paid")}${extra}` };
+    const first: Outgoing = { text: `📞 tel:1930\n${t(lang, "chat.paid")}${extra}`, buttons: firstButtons };
     const state: PaidState = { step: 0, answers: {}, startedAt: receivedAt, prefill: session?.lastEntities };
-    await saveSession(d, key, session, { paid: state, pendingToken: undefined, awaitingCorrection: undefined, awaitingPhone: undefined });
+    await saveSession(d, key, session, { ...patch, paid: state, pendingToken: undefined, awaitingCorrection: undefined, awaitingPhone: undefined });
     return [first, { text: `${t(lang, "paid.intro")}\n\n${promptFor(lang, 0)}`, buttons: paidButtons() }];
   }
 

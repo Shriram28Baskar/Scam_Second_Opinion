@@ -249,5 +249,6 @@
   "paid.bankScript": "Call your bank's fraud line (the number on the back of your card or in the bank's official app) and say: \"I was defrauded. Please block my card and UPI, and raise a dispute for transaction {utr}.\"",
   "paid.ackReminder": "After the 1930 call, file the complaint on https://cybercrime.gov.in using the acknowledgement number they give you.",
   "paid.done": "That's everything. I'm here if they contact you again: forward me anything they send.",
-  "paid.told": "Call 1930 right now."
+  "paid.told": "Call 1930 right now.",
+  "paid.alreadyTold": "I've already told {guardian}."
 }

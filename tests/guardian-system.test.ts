@@ -198,6 +198,19 @@ describe("onboarding (§7.1)", () => {
     expect(w.text(w.wa.at(-1) as WaSent)).toContain("isn't valid");
     expect(w.text(w.wa.at(-1) as WaSent)).not.toContain("Amma");
   });
+  it("guessing codes through Accept/Decline buttons: no user row for a bad code, and rate-limited like typed codes", async () => {
+    const w = world();
+    await onboard(w);
+    const users = w.store.users.size;
+    const mallory = { bsuid: "IN.5", name: "Mallory" };
+    for (let i = 0; i < 10; i++) {
+      await w.waFrom(mallory, tap(BTN.accept(`ABCD23${String.fromCharCode(65 + i)}${String.fromCharCode(66 + i)}`)));
+      expect(w.text(w.wa.at(-1) as WaSent)).toContain("isn't valid");
+    }
+    expect(w.store.users.size).toBe(users); // nothing stored for a stranger with a wrong code
+    await w.waFrom(mallory, tap(BTN.decline("ABCD2345")));
+    expect(w.text(w.wa.at(-1) as WaSent)).toContain("a lot of messages"); // 11th attempt in the hour
+  });
   it("addresses are stored encrypted; the store never holds a BSUID or phone number in clear", async () => {
     const w = world();
     await onboard(w);
@@ -527,5 +540,122 @@ describe("content-free logs", () => {
     for (const s of [AMMA.bsuid, AMMA.phone, PRIYA.bsuid, PRIYA.phone, String(RAVI.chat), "Amma", "Priya", "Ravi", DISTINCTIVE, "CBI officer", "412356789012", code])
       expect(all, s).not.toContain(s);
     for (const l of logs) expect(() => JSON.parse(l)).not.toThrow(); // structured only
+  });
+});
+
+// Findings of the /code-review high pass over af57e0b..HEAD (2026-11-29). Each test failed first.
+describe("review fixes", () => {
+  it("1: a saved language is never overwritten by the 'en' default on button taps or media", async () => {
+    const w = world();
+    await onboard(w);
+    await w.waFrom(PRIYA, tap("lang:hi")); // Priya chooses Hindi
+    const priyaId = [...w.store.users.values()].find((u) => u.name === "Priya")?.id as string;
+    expect(w.store.users.get(priyaId)?.lang).toBe("hi");
+    await w.core.store.deleteSession(w.core.userKey("whatsapp", PRIYA.bsuid)); // session expired (24 h)
+    await w.waFrom(PRIYA, tap("more")); // any button; no session language now
+    expect(w.store.users.get(priyaId)?.lang).toBe("hi");
+    await w.waFrom(AMMA, { type: "text", text: { body: SCAM_TEXT } });
+    expect(w.text(w.lastTo(PRIYA))).toMatch(/[ऀ-ॿ]/); // the alert is in Hindi
+  });
+  it("2: if the primary guardian can't be reached, the emergency goes to the next guardian at once", async () => {
+    const w = world({ waFail: (b) => ((b.to === PRIYA.phone || b.recipient === PRIYA.bsuid) && JSON.stringify(b).includes("al:h:") ? 131047 : null) });
+    await onboard(w, "ALWAYS_HIGH", true);
+    const tgBefore = w.tg.length;
+    await w.waFrom(AMMA, { type: "text", text: { body: DIGITAL_ARREST } });
+    expect(w.tg.slice(tgBefore).some((m) => m.chat_id === String(RAVI.chat) && m.text.includes("URGENT"))).toBe(true);
+    expect(w.text(w.lastTo(AMMA))).not.toContain("couldn't reach");
+    expect(w.store.alerts.map((a) => [a.channel, a.sentAt === null])).toEqual([["whatsapp", true], ["telegram", false]]);
+  });
+  it("3: during the paid prompts a forwarded message or one with a link is checked, not filed as an answer", async () => {
+    const w = world();
+    await onboard(w);
+    await w.waFrom(AMMA, tap(BUTTON_IDS.paid));
+    await w.waFrom(AMMA, { type: "text", text: { body: "Refund of Rs 5000 ready, click https://bit.ly/refund-x now" } });
+    expect(w.text(w.lastTo(AMMA))).not.toContain("2/5");
+    expect(w.text(w.lastTo(AMMA)).split("\n")[0]).toMatch(/^(🛑|⚠️|🤔|✅)/); // a verdict
+    await w.waFrom(AMMA, tap(BUTTON_IDS.paid));
+    await w.waFrom(AMMA, { type: "text", text: { body: "your account is blocked, update KYC", }, context: { forwarded: true } });
+    expect(w.text(w.lastTo(AMMA))).not.toContain("2/5");
+  });
+  it("3b: an abandoned paid flow expires, so a later short message is checked", async () => {
+    const w = world();
+    await onboard(w);
+    await w.waFrom(AMMA, tap(BUTTON_IDS.paid));
+    const key = w.core.userKey("whatsapp", AMMA.bsuid);
+    const s = await w.core.store.getSession(key);
+    await w.core.store.putSession(key, { ...s!, paid: { ...s!.paid!, startedAt: Date.now() - 3 * 3600_000 } });
+    await w.waFrom(AMMA, { type: "text", text: { body: "Share the OTP to unblock your card" } });
+    expect(w.text(w.lastTo(AMMA)).split("\n")[0]).toMatch(/^🛑/);
+  });
+  it("4: one failing incident doesn't lose the other claimed re-alerts", async () => {
+    const w = world();
+    await onboard(w);
+    await w.waFrom(AMMA, { type: "text", text: { body: DIGITAL_ARREST } });
+    await w.waFrom(AMMA, tap(BUTTON_IDS.paid)); // a second URGENT incident
+    w.advance(11 * 60_000);
+    const real = w.store.circleForElder.bind(w.store);
+    let calls = 0;
+    w.store.circleForElder = async (id: string) => {
+      if (calls++ === 0) throw new Error("transient");
+      return real(id);
+    };
+    expect((await w.guardian.tick()).realerts).toBe(1); // the second incident still went out
+    expect(logs.some((l) => l.includes('"event":"realert_failed"'))).toBe(true);
+  });
+  it("6: tapping [I already paid] again within 30 minutes shows 1930 but doesn't page everyone again", async () => {
+    const w = world();
+    await onboard(w, "ALWAYS_HIGH", true);
+    await w.waFrom(AMMA, tap(BUTTON_IDS.paid));
+    await w.waFrom(AMMA, tap(BUTTON_IDS.paid));
+    expect(w.store.alerts).toHaveLength(2); // Priya + Ravi once
+    expect(w.text(w.toWa(AMMA).at(-2) as WaSent).startsWith("📞 tel:1930")).toBe(true);
+  });
+  it("7: 'I already paid' without consent offers [Tell <guardian>], and the tap pages everyone as URGENT", async () => {
+    const w = world();
+    await w.waFrom(AMMA, { type: "text", text: { body: "add guardian" } });
+    const code = w.text(w.lastTo(AMMA)).match(/JOIN%20([A-Z0-9]{8})/)?.[1] as string;
+    await w.waFrom(PRIYA, { type: "text", text: { body: `JOIN ${code}` } });
+    await w.waFrom(PRIYA, tap(BTN.accept(code))); // Amma never picks a policy: no consent
+    const before = w.toWa(AMMA).length;
+    await w.waFrom(AMMA, tap(BUTTON_IDS.paid));
+    const first = w.toWa(AMMA)[before];
+    expect(w.text(first)).toContain("Shall I tell Priya?");
+    expect(w.buttons(first)).toEqual([BUTTON_IDS.tell]);
+    await w.waFrom(AMMA, tap(BUTTON_IDS.tell));
+    expect(w.store.alerts.map((a) => a.level)).toEqual(["URGENT"]);
+    expect(w.text(w.lastTo(PRIYA))).toContain("already paid");
+  });
+  it("8: a delivery status that beats the alert row is matched on retry", async () => {
+    const w = world();
+    await onboard(w);
+    const real = w.store.insertAlert.bind(w.store);
+    let pendingStatus: Promise<void> | undefined;
+    w.store.insertAlert = async (a) => {
+      pendingStatus = w.guardian.onStatus({ id: a.providerMessageId as string, status: "delivered", at: Date.now() }); // arrives first
+      await new Promise((r) => setTimeout(r, 30));
+      return real(a);
+    };
+    await w.waFrom(AMMA, { type: "text", text: { body: SCAM_TEXT } });
+    await pendingStatus;
+    expect(w.store.alerts[0].deliveredAt).not.toBeNull();
+  });
+  it("9: long alert: the full text arrived, so a failed buttons message doesn't make it 'unreachable'", async () => {
+    const w = world({ waFail: (b) => (JSON.stringify(b).includes("Tap when you") ? 429 : null) });
+    await onboard(w);
+    await w.waFrom(AMMA, { type: "audio", audio: { id: "media-1-audio", mime_type: "audio/ogg; codecs=opus", voice: true } });
+    expect(w.store.alerts[0].sentAt).not.toBeNull();
+    expect(w.text(w.lastTo(AMMA))).not.toContain("couldn't reach");
+    expect(logs.some((l) => l.includes('"event":"alert_buttons_failed"'))).toBe(true);
+  });
+  it("10: a store failure after Accept is logged, not swallowed", async () => {
+    const w = world();
+    await w.waFrom(AMMA, { type: "text", text: { body: "add guardian" } });
+    const code = w.text(w.lastTo(AMMA)).match(/JOIN%20([A-Z0-9]{8})/)?.[1] as string;
+    await w.waFrom(PRIYA, { type: "text", text: { body: `JOIN ${code}` } });
+    w.store.circleForElder = async () => {
+      throw new Error("down");
+    };
+    await w.waFrom(PRIYA, tap(BTN.accept(code)));
+    expect(logs.some((l) => l.includes('"event":"guardian_store_failed"') && l.includes('"op":"accept_notify"'))).toBe(true);
   });
 });

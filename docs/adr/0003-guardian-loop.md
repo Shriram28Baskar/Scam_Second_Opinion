@@ -16,8 +16,8 @@
 2. **Every store operation is a SQL function** (`0004_guardian.sql`, security invoker, executable by
    `service_role` only). `RpcGuardianStore` calls them through supabase-js `.rpc`; the PGlite DB tests
    call the same functions through a PostgREST-like shim, and one contract suite runs against both
-   that and `MemoryGuardianStore`. Atomic rules (single-use invites, re-alert claiming with
-   `for update skip locked`, alert authorization) live in SQL.
+   that and `MemoryGuardianStore`. Atomic rules (single-use invites, one re-alert claim per
+   incident under a per-incident advisory lock, alert authorization including active membership) live in SQL.
 3. **Policy is a pure function** (`lib/guardian/policy.ts`). Nothing goes out without `consent_at`,
    except the elder's own [Tell <guardian>] tap. The emergency override only changes ASK_ME_FIRST,
    because the other policies already alert on an emergency. "I already paid" pages every guardian

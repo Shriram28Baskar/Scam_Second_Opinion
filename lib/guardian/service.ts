@@ -67,6 +67,8 @@ export interface GuardianConfig {
   maxGuardians: number;
   now?: () => number;
   log?: (e: Record<string, unknown>) => void;
+  /** Delay before re-trying a status webhook that arrived before its alert row (default 1500 ms). */
+  statusRetryMs?: number;
 }
 
 /** Who is talking to the bot, as the service needs it. */
@@ -75,7 +77,10 @@ export interface Who {
   key: string;
   replyTo: Incoming["replyTo"];
   name?: string;
+  /** Reply language for this message (may be a default or the language of a forwarded text). */
   lang: Language;
+  /** The user's own explicit language (chosen, or detected from their own typed command). Only this is stored. */
+  storeLang?: Language;
 }
 
 export interface CircleView {
@@ -116,7 +121,7 @@ export class GuardianService {
 
   /** Every inbound message from a circle participant keeps their address and window clock fresh. */
   async touch(w: Who): Promise<void> {
-    await this.cfg.store.touchUser({ channel: w.channel, key: w.key, addressEnc: this.sealed(w), name: w.name, lang: w.lang, now: this.now() });
+    await this.cfg.store.touchUser({ channel: w.channel, key: w.key, addressEnc: this.sealed(w), name: w.name, lang: w.storeLang, now: this.now() });
   }
 
   /** The elder's circle, or null (not in one, or the store is down: the reply must still go out). */
@@ -152,7 +157,7 @@ export class GuardianService {
     let res: Awaited<ReturnType<GuardianStore["createInvite"]>>;
     const code = newInviteCode();
     try {
-      elderId = await this.cfg.store.ensureUser({ channel: w.channel, key: w.key, addressEnc: this.sealed(w), name: w.name, lang: w.lang, now });
+      elderId = await this.cfg.store.ensureUser({ channel: w.channel, key: w.key, addressEnc: this.sealed(w), name: w.name, lang: w.storeLang, now });
       res = await this.cfg.store.createInvite(elderId, hashInviteCode(code, this.cfg.hmacKey), now, now + this.cfg.inviteTtlMs, this.cfg.maxGuardians);
     } catch {
       this.log({ event: "guardian_store_failed", op: "invite" });
@@ -200,10 +205,13 @@ export class GuardianService {
     const code = canonicalInviteCode(rawCode);
     if (!code) return [{ text: t(w.lang, "guardian.invite.invalid") }];
     const now = this.now();
+    const hash = hashInviteCode(code, this.cfg.hmacKey);
     let res;
     try {
-      const guardianId = await this.cfg.store.ensureUser({ channel: w.channel, key: w.key, addressEnc: this.sealed(w), name: w.name, lang: w.lang, now });
-      res = await this.cfg.store.acceptInvite(hashInviteCode(code, this.cfg.hmacKey), guardianId, now, this.cfg.maxGuardians);
+      // No user row for a stranger with a dead code: check the code before storing anything.
+      if (!(await this.cfg.store.peekInvite(hash, now)).ok) return [{ text: t(w.lang, "guardian.invite.invalid") }];
+      const guardianId = await this.cfg.store.ensureUser({ channel: w.channel, key: w.key, addressEnc: this.sealed(w), name: w.name, lang: w.storeLang, now });
+      res = await this.cfg.store.acceptInvite(hash, guardianId, now, this.cfg.maxGuardians);
     } catch {
       this.log({ event: "guardian_store_failed", op: "accept" });
       return [{ text: t(w.lang, "chat.error") }];
@@ -214,7 +222,10 @@ export class GuardianService {
       return [{ text: t(w.lang, key, { max: this.cfg.maxGuardians }) }];
     }
     this.log({ event: "invite_accepted", channel: w.channel, priority: res.priority });
-    const view = await this.cfg.store.circleForElder(res.elderId).catch(() => null);
+    const view = await this.cfg.store.circleForElder(res.elderId).catch(() => {
+      this.log({ event: "guardian_store_failed", op: "accept_notify" }); // the elder is asked for the policy on their next "guardian"
+      return null;
+    });
     const elderName = view?.elderName ?? t(w.lang, "guardian.elderFallback");
     if (view) {
       const L = view.elderLang;
@@ -228,9 +239,11 @@ export class GuardianService {
   async decline(w: Who, rawCode: string): Promise<Outgoing[]> {
     const code = canonicalInviteCode(rawCode);
     if (!code) return [{ text: t(w.lang, "guardian.invite.invalid") }];
+    const hash = hashInviteCode(code, this.cfg.hmacKey);
     try {
-      const guardianId = await this.cfg.store.ensureUser({ channel: w.channel, key: w.key, addressEnc: this.sealed(w), name: w.name, lang: w.lang, now: this.now() });
-      const r = await this.cfg.store.declineInvite(hashInviteCode(code, this.cfg.hmacKey), guardianId, this.now());
+      if (!(await this.cfg.store.peekInvite(hash, this.now())).ok) return [{ text: t(w.lang, "guardian.invite.invalid") }];
+      const guardianId = await this.cfg.store.ensureUser({ channel: w.channel, key: w.key, addressEnc: this.sealed(w), name: w.name, lang: w.storeLang, now: this.now() });
+      const r = await this.cfg.store.declineInvite(hash, guardianId, this.now());
       if (r.ok) {
         this.log({ event: "invite_declined" });
         const view = await this.cfg.store.circleForElder(r.elderId);
@@ -340,8 +353,14 @@ export class GuardianService {
       this.log({ event: "guardian_store_failed", op: "stop" });
       return [{ text: t(w.lang, "chat.error") }];
     }
-    for (const g of r.notifyGuardians) await this.sendTo(g.channel, g.addressEnc, { text: t(g.lang, "guardian.stop.toGuardian") });
-    for (const e of r.notifyElders) await this.sendTo(e.channel, e.addressEnc, { text: t(e.lang, "guardian.stop.toElder") });
+    for (const g of r.notifyGuardians) {
+      const sent = await this.sendTo(g.channel, g.addressEnc, { text: t(g.lang, "guardian.stop.toGuardian") });
+      if (!sent.ok) this.log({ event: "guardian_notify_failed", op: "stop", status: sent.status, errorCode: sent.errorCode });
+    }
+    for (const e of r.notifyElders) {
+      const sent = await this.sendTo(e.channel, e.addressEnc, { text: t(e.lang, "guardian.stop.toElder") });
+      if (!sent.ok) this.log({ event: "elder_notify_failed", op: "stop", status: sent.status, errorCode: sent.errorCode });
+    }
     this.log({ event: "alerts_stopped", asElder: r.wasElder, guardiansTold: r.notifyGuardians.length, eldersTold: r.notifyElders.length });
     if (!r.wasElder && r.notifyElders.length === 0) return [{ text: t(w.lang, "guardian.stop.nothing") }];
     return [{ text: t(w.lang, r.wasElder ? "guardian.stop.elder" : "guardian.stop.guardian") }];
@@ -361,16 +380,19 @@ export class GuardianService {
    */
   async raise(view: CircleView, d: Extract<Decision, { action: "alert" }>, source: { seed: AlertSeed } | { paid: { at: number; details: string[]; lang?: Language } }, told: string, receivedAt: number): Promise<number> {
     const c = view.circle;
-    const targets = d.scope === "all" ? c.guardians : c.guardians.slice(0, 1);
     const incidentId = randomUUID();
-    const results = await Promise.all(
-      targets.map((g) => {
-        // The elder's language is the language of what they sent (users.lang can lag behind it).
-        const content = "seed" in source ? contentFromSeed(source.seed, d.level, g.lang, c.elderName, source.seed.language, told) : paidContent(g.lang, c.elderName, source.paid.lang ?? c.elderLang, source.paid.at, told, source.paid.details);
-        return this.deliverAlert(view, g, content, { incidentId, level: d.level, attempt: 1, receivedAt });
-      }),
-    );
-    return results.filter(Boolean).length;
+    const send = (g: GuardianRef) => {
+      // The elder's language is the language of what they sent (users.lang can lag behind it).
+      const content = "seed" in source ? contentFromSeed(source.seed, d.level, g.lang, c.elderName, source.seed.language, told) : paidContent(g.lang, c.elderName, source.paid.lang ?? c.elderLang, source.paid.at, told, source.paid.details);
+      return this.deliverAlert(view, g, content, { incidentId, level: d.level, attempt: 1, receivedAt });
+    };
+    if (d.scope === "all") return (await Promise.all(c.guardians.map(send))).filter(Boolean).length;
+    // Primary first; if they can't be reached, the next guardian right away (not 10 minutes later).
+    for (const g of c.guardians) {
+      if (await send(g)) return 1;
+      this.log({ event: "alert_fallthrough", priority: g.priority });
+    }
+    return 0;
   }
 
   /** One guardian, one attempt: choose free-form or template, send, record. Never throws. */
@@ -416,7 +438,11 @@ export class GuardianService {
       else {
         // Too long for an interactive body: the full text, then the buttons.
         r = await m.send(to.to, { text: renderAlert(c, { callbackPhone: phone }) });
-        if (r.ok) r = { ...(await m.send(to.to, { text: t(c.lang, "guardian.actPrompt"), buttons })), messageId: r.messageId };
+        if (r.ok) {
+          // The guardian has the alert now; a failed buttons message is logged, not treated as unreachable.
+          const b = await m.send(to.to, { text: t(c.lang, "guardian.actPrompt"), buttons }).catch((): SendResult => ({ ok: false, status: 0 }));
+          if (!b.ok) this.log({ event: "alert_buttons_failed", channel: g.channel, status: b.status, errorCode: b.errorCode });
+        }
       }
       // The window closed between our clock and Meta's: retry once as the template.
       if (!r.ok && r.errorCode === ERR_WINDOW_CLOSED && tpl && m.sendTemplate) {
@@ -492,7 +518,13 @@ export class GuardianService {
 
   /** WhatsApp statuses webhook → delivered_at. Content-free log with time-to-delivery. */
   async onStatus(s: { id: string; status: string; at: number; errorCode?: number }): Promise<void> {
-    const r = await this.cfg.store.alertStatus(s.id, s.status, s.at, s.errorCode);
+    let r = await this.cfg.store.alertStatus(s.id, s.status, s.at, s.errorCode);
+    // The alert row is written right after the send returns, so a fast status can beat it: retry once,
+    // for fresh statuses only (old or replayed unmatched statuses are ordinary replies, not alerts).
+    if (!r.matched && (s.status === "delivered" || s.status === "read" || s.status === "failed") && Math.abs(this.now() - s.at) < 60_000) {
+      await new Promise((res) => setTimeout(res, this.cfg.statusRetryMs ?? 1500));
+      r = await this.cfg.store.alertStatus(s.id, s.status, s.at, s.errorCode);
+    }
     if (!r.matched) return;
     if (s.status === "delivered" || s.status === "read") this.log({ event: "alert_delivered", status: s.status, ms_since_sent: r.msSinceSent });
     else if (s.status === "failed") this.log({ event: "alert_delivery_failed", errorCode: s.errorCode ?? null });
@@ -506,10 +538,23 @@ export class GuardianService {
     const due = await this.cfg.store.claimRealerts(this.now(), this.cfg.realertMs, 20);
     let n = 0;
     for (const inc of due) {
+      try {
+        n += await this.realert(inc);
+      } catch (e) {
+        // Claimed but not sent: logged so it is visible; the other claimed incidents still go out.
+        this.log({ event: "realert_failed", error: e instanceof Error ? e.name : "unknown" });
+      }
+    }
+    return { realerts: n };
+  }
+
+  private async realert(inc: Awaited<ReturnType<GuardianStore["claimRealerts"]>>[number]): Promise<number> {
+    let n = 0;
+    {
       const content = asContent(inc.content);
-      if (!content) continue;
+      if (!content) return 0;
       const circle = await this.cfg.store.circleForElder(inc.elderId);
-      if (!circle || circle.consentAt === null) continue; // the elder stopped alerts meanwhile
+      if (!circle || circle.consentAt === null) return 0; // the elder stopped alerts meanwhile
       const view: CircleView = { elderId: inc.elderId, circle, primaryName: circle.guardians[0]?.name ?? null };
       const already = new Set(inc.alerted);
       const next = circle.guardians.find((g) => !already.has(g.userId));
@@ -521,6 +566,6 @@ export class GuardianService {
       }
       this.log({ event: "realert", guardians: targets.length, second_guardian: !!next, ms_since_first: this.now() - inc.firstSentAt });
     }
-    return { realerts: n };
+    return n;
   }
 }

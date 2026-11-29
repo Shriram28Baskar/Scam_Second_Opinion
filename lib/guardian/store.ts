@@ -301,6 +301,9 @@ export class MemoryGuardianStore implements GuardianStore {
   private circleOf(elderId: string) {
     return [...this.circles.values()].find((c) => c.elderId === elderId);
   }
+  private isActiveMember(circleId: string, userId: string): boolean {
+    return this.members.some((m) => m.circleId === circleId && m.userId === userId && m.status === "active");
+  }
   private contact(userId: string): ContactRef {
     const u = this.users.get(userId);
     return { channel: u?.channel ?? "whatsapp", addressEnc: u?.addressEnc ?? null, lang: u?.lang ?? "en" };
@@ -443,7 +446,7 @@ export class MemoryGuardianStore implements GuardianStore {
   }
   async actOnAlert(alertId: string, guardianId: string, action: "handling" | "details", now: number): Promise<ActResult | { ok: false }> {
     this.guard("g_act_alert");
-    const a = this.alerts.find((x) => x.id === alertId && x.guardianId === guardianId);
+    const a = this.alerts.find((x) => x.id === alertId && x.guardianId === guardianId && this.isActiveMember(x.circleId, guardianId));
     if (!a) return { ok: false };
     let first = false;
     if (action === "handling") {
@@ -453,11 +456,11 @@ export class MemoryGuardianStore implements GuardianStore {
       a.action = "handling";
     } else a.action ??= "details";
     const c = this.circles.get(a.circleId) as MCircle;
-    return { ok: true, first, content: a.content, level: a.level, msSinceSent: a.sentAt === null ? null : now - a.sentAt, elder: this.contact(c.elderId), elderPhoneEnc: this.users.get(c.elderId)?.callbackPhoneEnc ?? null, guardianName: this.users.get(guardianId)?.name ?? null };
+    return { ok: true, first, content: a.content, level: a.level, msSinceSent: a.sentAt === null ? null : now - a.sentAt, elder: this.contact(c.elderId), elderPhoneEnc: c.consentAt !== null ? (this.users.get(c.elderId)?.callbackPhoneEnc ?? null) : null, guardianName: this.users.get(guardianId)?.name ?? null };
   }
   async alertByProviderMessage(providerMessageId: string, guardianId: string) {
     this.guard("g_alert_by_provider_message");
-    return this.alerts.find((x) => x.providerMessageId === providerMessageId && x.guardianId === guardianId)?.id ?? null;
+    return this.alerts.find((x) => x.providerMessageId === providerMessageId && x.guardianId === guardianId && this.isActiveMember(x.circleId, guardianId))?.id ?? null;
   }
   async claimRealerts(now: number, afterMs: number, limit: number) {
     this.guard("g_claim_realerts");

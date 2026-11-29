@@ -66,7 +66,7 @@
     (not applied). Templates also need Meta approval (`docs/guardian-templates.md`).
   - **Not yet tested on real phones.**
 - **Quality gate**: `npm run check` (typecheck, lint with zero warnings,
-  396 unit tests, 34 database tests on PGlite, production build) passes.
+  490 unit tests, 35 database tests on PGlite, production build) passes.
 
 ## Owner checklist (≈ 20 minutes, unlocks the strongest demo)
 
@@ -81,6 +81,11 @@
    enabled → `SAFE_BROWSING_API_KEY`.
 3. **Verify sources** (a person must do this; I did not mark anything
    verified):
+   - **Why this matters now:** until `brand_domains`, `safe_browsing` and
+     `rbi_alert_list` are verified, no message containing a link can ever be
+     NO_SIGNS_FOUND (their results are untrusted, cap C8, so coverage stays
+     incomplete). That's correct per spec, but it will dominate the false-alarm rate
+     on benign messages with links in the Day 6 eval.
    - `data/rules/rule_basis.json` → `upi_valid_rule`: read the SEBI circular
      PDF linked there. If it matches, set `verification_status: "verified"`,
      `verified_by` and `verified_at`.

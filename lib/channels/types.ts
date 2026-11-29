@@ -58,6 +58,10 @@ export interface ChatSession {
   told?: boolean;
   /** Golden-hour prompts in progress (§7.5). */
   paid?: PaidState;
+  /** When guardians were last paged for "I already paid" (no repeat page within 30 minutes). */
+  paidPagedAt?: number;
+  /** "I already paid" without consent: [Tell <guardian>] pages the guardians about the payment. */
+  paidAsk?: boolean;
   /** The elder tapped [Share my number] and we're waiting for them to type it. */
   awaitingPhone?: boolean;
   /** Scammer details (UPI ids, phone numbers, links) from the last check, to prefill the complaint. */

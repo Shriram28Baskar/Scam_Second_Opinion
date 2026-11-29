@@ -1,6 +1,6 @@
 // Migration 0004 (guardian loop) on PGlite: the shared GuardianStore contract through the real SQL
 // functions, plus constraints and least privilege. Two-session concurrency (two ticks claiming the
-// same re-alert at once) needs a real Postgres; the claim's `for update skip locked` is exercised
+// same re-alert at once) needs a real Postgres; the claim's per-incident advisory lock is exercised
 // here only single-session.
 import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it } from "vitest";

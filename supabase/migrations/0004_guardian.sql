@@ -274,10 +274,14 @@ end $$;
 -- not in the client). "handling" sets acted_at on every row of the incident, which stops re-alerts.
 create function g_act_alert(p_alert uuid, p_guardian uuid, p_action text, p_now timestamptz)
 returns jsonb language plpgsql security invoker set search_path = public as $$
-declare v alerts; v_first boolean; v_elder record; v_name text;
+declare v alerts; v_first boolean; v_elder record; v_name text; v_consent boolean;
 begin
-  select * into v from alerts where id = p_alert and guardian_id = p_guardian;
+  -- Only the alert's own guardian, and only while still an active member of that circle.
+  select a.* into v from alerts a
+   where a.id = p_alert and a.guardian_id = p_guardian
+     and exists (select 1 from circle_members m where m.circle_id = a.circle_id and m.user_id = p_guardian and m.status = 'active');
   if not found then return jsonb_build_object('ok', false); end if;
+  select consent_at is not null into v_consent from circles where id = v.circle_id;
   if p_action = 'handling' then
     select not exists (select 1 from alerts where incident_id = v.incident_id and acted_at is not null) into v_first;
     update alerts set acted_at = coalesce(acted_at, p_now) where incident_id = v.incident_id;
@@ -292,42 +296,48 @@ begin
   return jsonb_build_object('ok', true, 'first', v_first, 'content', v.content, 'level', v.level,
                             'ms_since_sent', (extract(epoch from (p_now - v.sent_at)) * 1000)::bigint,
                             'elder_channel', v_elder.channel, 'elder_address_enc', v_elder.channel_address_enc,
-                            'elder_lang', v_elder.lang, 'elder_phone_enc', v_elder.callback_phone_enc,
+                            'elder_lang', v_elder.lang,
+                            -- the callback number only while the elder's consent stands
+                            'elder_phone_enc', case when v_consent then v_elder.callback_phone_enc end,
                             'guardian_name', v_name);
 end $$;
 
 -- Template quick-reply taps carry only context.id (the template message id).
 create function g_alert_by_provider_message(p_provider_message_id text, p_guardian uuid) returns uuid
 language sql stable security invoker set search_path = public as $$
-  select id from alerts where provider_message_id = p_provider_message_id and guardian_id = p_guardian
+  select a.id from alerts a
+   where a.provider_message_id = p_provider_message_id and a.guardian_id = p_guardian
+     and exists (select 1 from circle_members m where m.circle_id = a.circle_id and m.user_id = p_guardian and m.status = 'active')
 $$;
 
--- Due re-alerts (§7.2): URGENT incidents whose first alert went out ≥ p_after ago, nobody acted,
--- not yet claimed. Claiming is atomic (skip locked), so concurrent ticks never re-alert twice.
+-- Due re-alerts (§7.2): URGENT incidents whose first successful alert went out ≥ p_after ago, nobody
+-- acted, not yet claimed. One claim per INCIDENT, even with concurrent ticks on several instances:
+-- each incident is claimed under a transaction-scoped advisory lock on its id, and re-checked inside
+-- the lock by a new statement (a fresh READ COMMITTED snapshot), so a claim another session committed
+-- is seen, and one it holds uncommitted makes this session skip the incident. (Row locks alone were
+-- not enough: an incident paged to two guardians has two attempt-1 rows that two ticks could each lock.)
 create function g_claim_realerts(p_now timestamptz, p_after interval, p_limit int) returns jsonb
 language plpgsql security invoker set search_path = public as $$
-declare v_out jsonb;
+declare v_out jsonb := '[]'::jsonb; v_inc uuid; v_row alerts; v_n int := 0;
 begin
-  with due as (
-    select a.id from alerts a
+  for v_inc in
+    select a.incident_id from alerts a
      where a.level = 'URGENT' and a.attempt = 1 and a.realert_claimed_at is null and a.sent_at <= p_now - p_after
-       and not exists (select 1 from alerts b where b.incident_id = a.incident_id and b.acted_at is not null)
-       and not exists (select 1 from alerts b where b.incident_id = a.incident_id and b.realert_claimed_at is not null)
-     order by a.sent_at
-     limit p_limit
-     for update skip locked
-  ), first_per_incident as (
-    select distinct on (a.incident_id) a.id from alerts a join due d on d.id = a.id order by a.incident_id, a.sent_at
-  ), claimed as (
-    update alerts a set realert_claimed_at = p_now from first_per_incident f where a.id = f.id
-    returning a.incident_id, a.circle_id, a.level, a.content, a.sent_at
-  )
-  select coalesce(jsonb_agg(jsonb_build_object(
-           'incident_id', c.incident_id, 'circle_id', c.circle_id, 'level', c.level, 'content', c.content,
-           'first_sent_at', c.sent_at,
-           'elder_id', (select elder_id from circles where id = c.circle_id),
-           'alerted', (select coalesce(jsonb_agg(distinct guardian_id), '[]'::jsonb) from alerts where incident_id = c.incident_id))), '[]'::jsonb)
-    into v_out from claimed c;
+     group by a.incident_id
+     order by min(a.sent_at)
+  loop
+    exit when v_n >= p_limit;
+    continue when not pg_try_advisory_xact_lock(hashtextextended('ssop-realert:' || v_inc::text, 0));
+    continue when exists (select 1 from alerts b where b.incident_id = v_inc and (b.acted_at is not null or b.realert_claimed_at is not null));
+    select * into v_row from alerts where incident_id = v_inc and attempt = 1 and sent_at is not null order by sent_at limit 1;
+    update alerts set realert_claimed_at = p_now where id = v_row.id;
+    v_out := v_out || jsonb_build_array(jsonb_build_object(
+      'incident_id', v_inc, 'circle_id', v_row.circle_id, 'level', v_row.level, 'content', v_row.content,
+      'first_sent_at', v_row.sent_at,
+      'elder_id', (select elder_id from circles where id = v_row.circle_id),
+      'alerted', (select coalesce(jsonb_agg(distinct guardian_id), '[]'::jsonb) from alerts where incident_id = v_inc)));
+    v_n := v_n + 1;
+  end loop;
   return v_out;
 end $$;
 
