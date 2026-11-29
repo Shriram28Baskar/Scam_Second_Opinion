@@ -1,4 +1,4 @@
-# Build status (2026-11-29)
+# Build status (2026-11-29, after Day 5)
 
 ## What works now
 
@@ -50,8 +50,23 @@
   first. Needs `SARVAM_API_KEY` + `SARVAM_STT_MODEL` and/or `GEMINI_API_KEY` + `GEMINI_MODEL_STT`;
   voice replies also need `SARVAM_TTS_MODEL` + `SARVAM_TTS_SPEAKER`. Try it with
   `npm run voice:smoke`. **Not yet validated with real keys.**
+- **Guardian loop** (Day 5, `lib/guardian/*`, ADR 0003). The elder sends "add guardian" and forwards
+  the link or code. The guardian taps Accept on WhatsApp or Telegram, and the elder picks when they're
+  told (Always / Ask me first / Only emergencies; emergency override ON by default; consent stored with
+  the text version). Verdicts get [Tell <guardian>] [What should I do?] [I already paid].
+  - **Alerts** carry Proof (DIRECT HARD only), Warning signs, Couldn't check and Conflicting signals,
+    never the raw message unless the elder allowed it. They are free-form inside the guardian's 24-hour
+    window and the approved template outside it.
+  - **Tracking:** `sent_at`, `delivered_at` (from WhatsApp statuses), `acted_at` ([I'll handle it]) and
+    `latency_ms`. An unacted emergency is re-alerted after 10 min to the second guardian too.
+  - **Emergencies** alert immediately, with no question first.
+  - **"I already paid"** gives 1930 first and pages every guardian, then asks skippable questions and
+    produces a complaint summary for cybercrime.gov.in and a bank script. It never keeps a PIN or OTP.
+  - **Needs** `USER_ID_HMAC_KEY` + `ADDRESS_ENC_KEY`. It's durable only with Supabase + migration 0004
+    (not applied). Templates also need Meta approval (`docs/guardian-templates.md`).
+  - **Not yet tested on real phones.**
 - **Quality gate**: `npm run check` (typecheck, lint with zero warnings,
-  344 unit tests, 21 database tests on PGlite, production build) passes.
+  396 unit tests, 34 database tests on PGlite, production build) passes.
 
 ## Owner checklist (≈ 20 minutes, unlocks the strongest demo)
 
@@ -100,7 +115,10 @@
 - A SEBI registration number (typed, read or heard) can't give SCAM until the SEBI entry in
   `data/registries/sources.json` is verified by a person (cap C8), so the §13 beat-2 SEBI proof
   also waits on that.
-- No commits or pushes. All work is uncommitted on branch
-  `m0b-implementation` for your review.
+- Day 1–4 are committed on `m0b-implementation` (last `301403d`), and nothing is pushed. Day 5 is
+  uncommitted, awaiting your review.
+- Guardian loop: no real two-phone test yet, the template isn't submitted, and no re-alert scheduler is
+  configured (the webhooks run due re-alerts opportunistically). Callback verification (§7.4, P1) is
+  not built.
 - `supabase/config.jsonc` (from M0b, local Docker) still targets the local
   stack. It needs revisiting for hosted Supabase.

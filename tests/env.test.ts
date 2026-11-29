@@ -83,3 +83,27 @@ describe("voice environment (Day 4: Sarvam STT/TTS, Gemini audio fallback, VOICE
     expect(integrationStatus(parseEnv(sarvam))).toMatchObject({ stt: true, sttFallback: false });
   });
 });
+
+describe("guardian environment (Day 5)", () => {
+  const k32 = Buffer.alloc(32, 9).toString("base64");
+  it("validates keys, template names and link settings, naming only the variable on error", () => {
+    expect(() => parseEnv({ ADDRESS_ENC_KEY: Buffer.alloc(16).toString("base64") })).toThrow(/ADDRESS_ENC_KEY/);
+    expect(() => parseEnv({ WHATSAPP_ALERT_TEMPLATE: "Scam Alert!" })).toThrow(/WHATSAPP_ALERT_TEMPLATE/);
+    expect(() => parseEnv({ WHATSAPP_BUSINESS_NUMBER: "+15550001234" })).toThrow(/WHATSAPP_BUSINESS_NUMBER/);
+    expect(() => parseEnv({ GUARDIAN_TICK_SECRET: "short" })).toThrow(/GUARDIAN_TICK_SECRET/);
+    expect(() => parseEnv({ WHATSAPP_ALERT_TEMPLATE_LANGS: "hi:hi" })).toThrow(/WHATSAPP_ALERT_TEMPLATE_LANGS/); // en is required
+    const e = parseEnv({ ADDRESS_ENC_KEY: k32, WHATSAPP_ALERT_TEMPLATE: "scam_alert_v1" });
+    expect(e).toMatchObject({ GUARDIAN_REALERT_MINUTES: 10, GUARDIAN_MAX: 3, GUARDIAN_INVITE_HOURS: 24 });
+  });
+  it("template languages: missing ones fall back to the en code", async () => {
+    const { parseTemplateLangs } = await import("../lib/env");
+    expect(parseTemplateLangs("en:en_US,ta:ta")).toEqual({ en: "en_US", hi: "en_US", ta: "ta" });
+    expect(parseTemplateLangs("en:en,xx:yy")).toBeNull();
+  });
+  it("status booleans: guardian needs both keys; durable needs Supabase; never echoes a value", () => {
+    expect(integrationStatus(parseEnv({ ADDRESS_ENC_KEY: k32 }))).toMatchObject({ guardian: false });
+    const s = integrationStatus(parseEnv({ ADDRESS_ENC_KEY: k32, USER_ID_HMAC_KEY: k32, WHATSAPP_ALERT_TEMPLATE: "scam_alert_v1" }));
+    expect(s).toMatchObject({ guardian: true, guardianDurable: false, alertTemplate: true });
+    expect(JSON.stringify(s)).not.toContain(k32);
+  });
+});

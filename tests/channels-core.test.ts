@@ -79,7 +79,7 @@ describe("commands and scope", () => {
   });
   it("'paid' gives 1930 first; 'delete my data' erases the session", async () => {
     const { d, store } = setup();
-    expect((await handleIncoming(text("paid"), d))[0].text).toMatch(/^Call 1930 right now/);
+    expect((await handleIncoming(text("paid"), d))[0].text).toMatch(/^📞 tel:1930\nCall 1930 right now/); // 1930 before anything else (§7.5)
     await handleIncoming(text("Share the OTP to unblock your account"), d);
     expect(await store.getSession("whatsapp:IN.123")).not.toBeNull();
     await handleIncoming(text("delete my data"), d);

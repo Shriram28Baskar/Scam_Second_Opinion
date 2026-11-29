@@ -4,7 +4,8 @@
   "language": ["language", "lang", "/language", "भाषा", "மொழி"],
   "paid": ["paid", "/paid", "i paid", "i already paid", "already paid", "money gone", "मैंने पैसे दे दिए", "पैसे दे दिए", "पैसे भेज दिए", "पैसे चले गए", "பணம் கொடுத்தேன்", "பணம் அனுப்பிவிட்டேன்", "பணம் போய்விட்டது"],
   "delete": ["delete my data", "/delete", "delete data", "मेरा डेटा मिटाओ", "मेरा डेटा हटाओ", "என் தகவலை அழி"],
-  "guardian": ["guardian", "/guardian", "add guardian", "family", "परिवार", "अभिभावक", "குடும்பம்", "பாதுகாவலர்"],
+  "guardian": ["guardian", "/guardian", "family", "my family", "परिवार", "अभिभावक", "குடும்பம்", "பாதுகாவலர்"],
+  "add_guardian": ["add guardian", "/addguardian", "add family", "add family member", "अभिभावक जोड़ें", "परिवार जोड़ें", "பாதுகாவலரைச் சேர்", "குடும்பத்தைச் சேர்"],
   "stop_alerts": ["stop alerts", "/stop", "अलर्ट बंद", "எச்சரிக்கை நிறுத்து"],
   "greetings": ["hi", "hello", "hey", "hii", "namaste", "नमस्ते", "नमस्कार", "हेलो", "வணக்கம்", "ஹலோ"],
   "off_topic": ["write a poem", "tell me a joke", "what's the weather", "what is the weather", "who are you", "what can you do", "how are you", "कविता लिखो", "चुटकुला सुनाओ", "मौसम कैसा है", "கவிதை எழுது", "ஜோக் சொல்லு", "வானிலை எப்படி"]

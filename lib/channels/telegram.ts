@@ -8,6 +8,7 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { readStreamCapped } from "../security/readCapped";
 import type { Incoming, Outgoing } from "./types";
+import { cleanName } from "./whatsapp";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -23,6 +24,7 @@ const Msg = z
   .object({
     message_id: z.number().int(),
     chat: Chat,
+    from: z.object({ first_name: z.string().optional() }).passthrough().optional(),
     text: z.string().optional(),
     caption: z.string().optional(),
     photo: z.array(z.object({ file_id: z.string(), file_size: z.number().optional(), width: z.number(), height: z.number() })).optional(),
@@ -36,7 +38,7 @@ const Update = z
     update_id: z.number().int(),
     message: Msg.optional(),
     callback_query: z
-      .object({ id: z.string(), data: z.string().max(64).optional(), message: z.object({ chat: Chat }).passthrough().optional() })
+      .object({ id: z.string(), data: z.string().max(64).optional(), from: z.object({ first_name: z.string().optional() }).passthrough().optional(), message: z.object({ chat: Chat }).passthrough().optional() })
       .passthrough()
       .optional(),
   })
@@ -51,12 +53,12 @@ export function parseTelegramUpdate(body: unknown): { ok: true; messages: Incomi
     const chat = u.callback_query.message?.chat;
     if (!chat || chat.type !== "private" || !u.callback_query.data) return { ok: true, messages: [] };
     const id = String(chat.id);
-    return { ok: true, messages: [{ channel: "telegram", messageId, userId: id, replyTo: { kind: "tg_chat", value: id }, kind: "button", buttonId: u.callback_query.data, callbackId: u.callback_query.id }] };
+    return { ok: true, messages: [{ channel: "telegram", messageId, userId: id, replyTo: { kind: "tg_chat", value: id }, kind: "button", buttonId: u.callback_query.data, callbackId: u.callback_query.id, profileName: cleanName(u.callback_query.from?.first_name) }] };
   }
   const m = u.message;
   if (!m || m.chat.type !== "private") return { ok: true, messages: [] }; // groups are out of scope
   const id = String(m.chat.id);
-  const common = { channel: "telegram" as const, messageId, userId: id, replyTo: { kind: "tg_chat" as const, value: id }, forwarded: m.forward_origin !== undefined };
+  const common = { channel: "telegram" as const, messageId, userId: id, replyTo: { kind: "tg_chat" as const, value: id }, forwarded: m.forward_origin !== undefined, profileName: cleanName(m.from?.first_name) };
   if (m.text !== undefined) return { ok: true, messages: [{ ...common, kind: "text", text: m.text }] };
   if (m.photo?.length) {
     const largest = [...m.photo].sort((a, b) => b.width * b.height - a.width * a.height)[0];

@@ -2,6 +2,10 @@
 // as `schedule`, so the provider gets its 200 immediately and the check runs afterwards (§5.3).
 // Order per message: verify → parse → claim (idempotency) → typing → core → send.
 // Logs are structured and content-free: no message text, no user ids, no tokens.
+// Guardian loop (Day 5): side effects the core defers (alerts, window clock) start as soon as the
+// core returns, alongside sending the elder's reply; WhatsApp status webhooks update delivered_at;
+// due re-alerts are also checked opportunistically here (at most once a minute per instance), in
+// addition to POST /api/guardian/tick.
 
 import { handleIncoming, type CoreDeps } from "../channels/core";
 import { parseTelegramUpdate, verifyTelegramSecret, type TelegramClient } from "../channels/telegram";
@@ -9,6 +13,7 @@ import type { ChannelId, ChannelStore, Incoming, Outgoing } from "../channels/ty
 import { parseWhatsAppWebhook, verifyWhatsAppChallenge, verifyWhatsAppSignature, type WhatsAppClient } from "../channels/whatsapp";
 import { MAX_IMAGE_BYTES } from "../llm/vision";
 import { MAX_AUDIO_BYTES } from "../voice/stt";
+import type { GuardianService } from "../guardian/service";
 import { readBodyBytesCapped } from "./checkHandler";
 
 export type Schedule = (task: () => Promise<void>) => void;
@@ -48,6 +53,15 @@ export async function whatsappReceive(req: Request, d: WhatsAppWebhookDeps, sche
     log({ event: "webhook_rejected", channel: "whatsapp", reason: "schema" });
     return new Response("unexpected payload", { status: 400 });
   }
+  const receivedAt = Date.now();
+  const guardian = d.core.guardian;
+  if (guardian && parsed.statuses.length) {
+    schedule(async () => {
+      for (const s of parsed.statuses) {
+        await guardian.onStatus(s).catch((e: unknown) => log({ event: "guardian_store_failed", op: "status", error: e instanceof Error ? e.name : "unknown" }));
+      }
+    });
+  }
   const core: CoreDeps = {
     ...d.core,
     fetchMedia: async (m) => d.client.fetchMedia(m.mediaId, m.kind === "image" ? MAX_IMAGE_BYTES : MAX_AUDIO_BYTES),
@@ -59,7 +73,7 @@ export async function whatsappReceive(req: Request, d: WhatsAppWebhookDeps, sche
         return;
       }
       await d.client.markReadTyping(msg.messageId);
-      await deliver(msg, core, (out) => d.client.send(msg.replyTo, out), (bytes, mime) => d.client.sendAudio(msg.replyTo, bytes, mime));
+      await deliver(msg, { ...core, receivedAt }, (out) => d.client.send(msg.replyTo, out), (bytes, mime) => d.client.sendAudio(msg.replyTo, bytes, mime));
     });
   }
   return new Response("ok", { status: 200 });
@@ -86,6 +100,7 @@ export async function telegramReceive(req: Request, d: TelegramWebhookDeps, sche
   }
   const parsed = parseTelegramUpdate(body);
   if (!parsed.ok) return new Response("unexpected payload", { status: 400 });
+  const receivedAt = Date.now();
   const core: CoreDeps = {
     ...d.core,
     fetchMedia: async (m) => {
@@ -101,7 +116,7 @@ export async function telegramReceive(req: Request, d: TelegramWebhookDeps, sche
       }
       if (msg.kind === "button" && msg.callbackId) await d.client.answerCallback(msg.callbackId);
       await d.client.typing(msg.replyTo.value);
-      await deliver(msg, core, (out) => d.client.send(msg.replyTo.value, out), (bytes, mime) => d.client.sendVoice(msg.replyTo.value, bytes, mime));
+      await deliver(msg, { ...core, receivedAt }, (out) => d.client.send(msg.replyTo.value, out), (bytes, mime) => d.client.sendVoice(msg.replyTo.value, bytes, mime));
     });
   }
   return new Response("ok", { status: 200 });
@@ -121,20 +136,39 @@ type SendResult = Promise<{ ok: boolean; status: number; errorCode?: number }>;
 type SendAudio = (bytes: Uint8Array, mimeType: string) => SendResult;
 
 async function deliver(msg: Incoming, core: CoreDeps, send: (out: Outgoing) => SendResult, sendAudio: SendAudio): Promise<void> {
-  const started = Date.now();
+  const started = core.receivedAt ?? Date.now();
+  const tasks: (() => Promise<void>)[] = [];
   let outs;
   try {
-    outs = await handleIncoming(msg, core);
+    outs = await handleIncoming(msg, { ...core, defer: (task) => void tasks.push(task) });
   } catch (e) {
     log({ event: "check_failed", channel: msg.channel, error: e instanceof Error ? e.name : "unknown" });
     return;
   }
+  // Guardian alerts start now, alongside the elder's reply: neither waits for the other.
+  const side = Promise.all(tasks.map((task) => task().catch((e: unknown) => log({ event: "guardian_task_failed", error: e instanceof Error ? e.name : "unknown" }))));
   for (const out of outs) {
     const r = await send(out).catch(() => ({ ok: false, status: 0 }));
     if (!r.ok) log({ event: "send_failed", channel: msg.channel, status: r.status });
     if (out.voice) await sendVoiceReply(msg, core, out.voice, sendAudio);
   }
   log({ event: "reply_sent", channel: msg.channel, kind: msg.kind, messages: outs.length, ms: Date.now() - started });
+  await side;
+  if (core.guardian) await maybeTick(core.guardian);
+}
+
+const TICK_EVERY_MS = 60_000;
+let lastTick = 0;
+
+/** Re-alerts also run here, so they work even before an external scheduler is set up. */
+export async function maybeTick(g: GuardianService, now = Date.now()): Promise<void> {
+  if (now - lastTick < TICK_EVERY_MS) return;
+  lastTick = now;
+  await g.tick().catch((e: unknown) => log({ event: "guardian_tick_failed", error: e instanceof Error ? e.name : "unknown" }));
+}
+
+export function resetTickClock(): void {
+  lastTick = 0;
 }
 
 /** Voice goes AFTER the text (VOICE_REPLIES): any failure is logged by code, and the text reply stands. */

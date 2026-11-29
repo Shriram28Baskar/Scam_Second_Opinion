@@ -77,7 +77,7 @@ describe("WhatsApp parsing (BSUID-first)", () => {
   });
   it("status-only payloads yield no messages; foreign or malformed payloads are rejected", () => {
     const statuses = { object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { messaging_product: "whatsapp", statuses: [{ id: "wamid.x", status: "delivered" }] } }] }] };
-    expect(parseWhatsAppWebhook(statuses)).toEqual({ ok: true, messages: [] });
+    expect(parseWhatsAppWebhook(statuses)).toMatchObject({ ok: true, messages: [], statuses: [{ id: "wamid.x", status: "delivered" }] });
     expect(parseWhatsAppWebhook({ object: "page", entry: [] }).ok).toBe(false);
     expect(parseWhatsAppWebhook({ object: "whatsapp_business_account" }).ok).toBe(false);
     expect(parseWhatsAppWebhook(null).ok).toBe(false);

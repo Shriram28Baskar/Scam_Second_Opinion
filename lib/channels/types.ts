@@ -1,6 +1,8 @@
 // Channel-neutral message types. WhatsApp and Telegram adapters convert to and from these; the
 // core (lib/channels/core.ts) never sees provider payloads.
 
+import type { AlertSeed } from "../guardian/alert";
+import type { PaidState } from "../guardian/paid";
 import type { Language } from "../pipeline/types";
 
 export type ChannelId = "whatsapp" | "telegram";
@@ -14,13 +16,15 @@ export interface IncomingBase {
   /** Where to send the reply (may differ from userId, e.g. WhatsApp wa_id vs BSUID). Never logged. */
   replyTo: { kind: "bsuid" | "wa_id" | "tg_chat"; value: string };
   forwarded?: boolean;
+  /** Provider profile name (WhatsApp contacts[].profile.name, Telegram first_name), cleaned. Display only; never logged. */
+  profileName?: string;
 }
 
 export type Incoming =
   | (IncomingBase & { kind: "text"; text: string })
   | (IncomingBase & { kind: "image"; mediaId: string; mimeType?: string; caption?: string })
   | (IncomingBase & { kind: "audio"; mediaId: string; mimeType?: string; voice: boolean; /** Sender-supplied (Telegram); untrusted, routing only. */ durationSeconds?: number })
-  | (IncomingBase & { kind: "button"; buttonId: string; callbackId?: string })
+  | (IncomingBase & { kind: "button"; buttonId: string; callbackId?: string; /** WhatsApp template tap: the template message id. */ contextId?: string })
   | (IncomingBase & { kind: "unsupported"; providerType: string });
 
 export interface Button {
@@ -48,6 +52,16 @@ export interface ChatSession {
   awaitingCorrection?: boolean;
   /** Redacted "Tell me more" text for the last verdict. */
   more?: string;
+  /** The last verdict, for [Tell <guardian>] and [What should I do?] (redacted evidence, no raw text unless shared). */
+  seed?: AlertSeed;
+  /** True once the last verdict was sent to a guardian, so [Tell <guardian>] isn't offered twice. */
+  told?: boolean;
+  /** Golden-hour prompts in progress (§7.5). */
+  paid?: PaidState;
+  /** The elder tapped [Share my number] and we're waiting for them to type it. */
+  awaitingPhone?: boolean;
+  /** Scammer details (UPI ids, phone numbers, links) from the last check, to prefill the complaint. */
+  lastEntities?: string[];
   updatedAt: number;
 }
 
@@ -66,5 +80,10 @@ export const BUTTON_IDS = {
   yes: "cf:yes",
   no: "cf:no",
   skip: "cf:skip",
+  tell: "tell",
+  todo: "todo",
+  addFamily: "addg",
+  paidSkip: "pd:skip",
+  paidDone: "pd:done",
   lang: (l: Language) => `lang:${l}`,
 } as const;

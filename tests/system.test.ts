@@ -109,9 +109,12 @@ describe("§13 demo, on WhatsApp", () => {
   });
   it("beat 5: 'I already paid' → 1930 first, then cybercrime.gov.in", async () => {
     const wa = whatsapp("");
-    const v = await wa.deliver({ type: "interactive", interactive: { type: "button_reply", button_reply: { id: BUTTON_IDS.paid, title: "I already paid" } } });
-    const t = wa.bodyOf(v);
-    expect(t.indexOf("1930")).toBeLessThan(t.indexOf("cybercrime.gov.in"));
+    const before = wa.sent.length;
+    await wa.deliver({ type: "interactive", interactive: { type: "button_reply", button_reply: { id: BUTTON_IDS.paid, title: "I already paid" } } });
+    const [first, second] = wa.sent.slice(before).map((m) => wa.bodyOf(m as Parameters<typeof wa.bodyOf>[0]));
+    expect(first.startsWith("📞 tel:1930")).toBe(true); // the very first thing sent
+    expect(first.indexOf("1930")).toBeLessThan(first.indexOf("cybercrime.gov.in"));
+    expect(second).toMatch(/1\/5/); // then the first skippable complaint prompt
   });
 });
 

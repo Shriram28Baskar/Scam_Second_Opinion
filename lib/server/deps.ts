@@ -19,6 +19,10 @@ import type { TelegramWebhookDeps, WhatsAppWebhookDeps } from "./webhooks";
 import { createServerSupabase } from "./supabase";
 import { sttEngines, ttsEngine, voiceRepliesMode } from "../voice/config";
 import { transcribeAudio } from "../voice/stt";
+import { parseTemplateLangs } from "../env";
+import { decodeKey } from "../guardian/crypto";
+import { GuardianService, type Messenger } from "../guardian/service";
+import { MemoryGuardianStore, RpcGuardianStore, type GuardianStore } from "../guardian/store";
 
 export { sttEngines, ttsEngine, voiceRepliesMode };
 
@@ -62,6 +66,55 @@ export function channelStore(env: Env): ChannelStore {
   return channelStoreSingleton;
 }
 
+function whatsappClient(env: Env): WhatsAppClient | null {
+  if (!env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID) return null;
+  return new WhatsAppClient({ accessToken: env.WHATSAPP_ACCESS_TOKEN, phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID, graphVersion: env.WHATSAPP_GRAPH_VERSION });
+}
+
+let guardianStoreSingleton: GuardianStore | undefined;
+/** Supabase (migration 0004) when configured; otherwise per-instance memory, for development only. */
+export function guardianStore(env: Env): GuardianStore {
+  const key = supabaseServerKey(env);
+  if (!guardianStoreSingleton) {
+    if (env.SUPABASE_URL && key) {
+      const db = createServerSupabase(env.SUPABASE_URL, key);
+      guardianStoreSingleton = new RpcGuardianStore(async (fn, args) => {
+        const { data, error } = await db.rpc(fn, args);
+        return { data, error };
+      });
+    } else guardianStoreSingleton = new MemoryGuardianStore();
+  }
+  return guardianStoreSingleton;
+}
+
+let guardianSingleton: GuardianService | null | undefined;
+/** The guardian loop: needs USER_ID_HMAC_KEY (invite hashing) and ADDRESS_ENC_KEY (stored addresses). */
+export function guardianService(env: Env): GuardianService | null {
+  if (guardianSingleton !== undefined) return guardianSingleton;
+  const addressKey = decodeKey(env.ADDRESS_ENC_KEY);
+  const hmacKey = decodeKey(env.USER_ID_HMAC_KEY);
+  if (!addressKey || !hmacKey) return (guardianSingleton = null);
+  const messengers: Partial<Record<ChannelId, Messenger>> = {};
+  const wa = whatsappClient(env);
+  if (wa) messengers.whatsapp = { send: (to, out) => wa.send(to, out), sendTemplate: (to, tpl) => wa.sendTemplate(to, tpl) };
+  const tg = env.TELEGRAM_BOT_TOKEN ? new TelegramClient(env.TELEGRAM_BOT_TOKEN) : null;
+  if (tg) messengers.telegram = { send: (to, out) => tg.send(to.value, out) };
+  const langs = env.WHATSAPP_ALERT_TEMPLATE_LANGS ? parseTemplateLangs(env.WHATSAPP_ALERT_TEMPLATE_LANGS) : null;
+  guardianSingleton = new GuardianService({
+    store: guardianStore(env),
+    addressKey,
+    hmacKey,
+    messengers,
+    template: env.WHATSAPP_ALERT_TEMPLATE ? { name: env.WHATSAPP_ALERT_TEMPLATE, languageCodes: langs ?? { en: "en", hi: "hi", ta: "ta" } } : undefined,
+    links: { whatsappNumber: env.WHATSAPP_BUSINESS_NUMBER, telegramBot: env.TELEGRAM_BOT_USERNAME },
+    realertMs: env.GUARDIAN_REALERT_MINUTES * 60_000,
+    inviteTtlMs: env.GUARDIAN_INVITE_HOURS * 3600_000,
+    maxGuardians: env.GUARDIAN_MAX,
+    log: (e) => console.log(JSON.stringify(e)),
+  });
+  return guardianSingleton;
+}
+
 function coreDeps(env: Env): Omit<CoreDeps, "fetchMedia"> | null {
   const userKey = userKeyFn(env);
   if (!userKey) return null;
@@ -79,13 +132,14 @@ function coreDeps(env: Env): Omit<CoreDeps, "fetchMedia"> | null {
     confirm: opts.confirm,
     limitPerHour: env.CHANNEL_RATE_LIMIT_PER_HOUR,
     log: (e) => console.log(JSON.stringify(e)),
+    guardian: guardianService(env) ?? undefined,
   };
 }
 
 export function whatsappDeps(env: Env): WhatsAppWebhookDeps | null {
   const core = coreDeps(env);
   if (!core || !env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID || !env.WHATSAPP_APP_SECRET || !env.WHATSAPP_VERIFY_TOKEN) return null;
-  const client = new WhatsAppClient({ accessToken: env.WHATSAPP_ACCESS_TOKEN, phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID, graphVersion: env.WHATSAPP_GRAPH_VERSION });
+  const client = whatsappClient(env) as WhatsAppClient;
   return { appSecret: env.WHATSAPP_APP_SECRET, verifyToken: env.WHATSAPP_VERIFY_TOKEN, client, core };
 }
 

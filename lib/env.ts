@@ -66,7 +66,38 @@ const EnvSchema = z.object({
   // Telegram mirror (P1). secret_token: 1-256 chars of A-Z a-z 0-9 _ - (Bot API); we require ≥ 24.
   TELEGRAM_BOT_TOKEN: optionalSecret,
   TELEGRAM_WEBHOOK_SECRET: optionalSecret.refine((v) => v === undefined || /^[A-Za-z0-9_-]{24,256}$/.test(v), "24-256 chars of A-Z a-z 0-9 _ -"),
+  // Guardian loop (§7, plan Day 5). Off unless ADDRESS_ENC_KEY and USER_ID_HMAC_KEY are both set.
+  /** AES-256-GCM key for stored send addresses and the elder's callback number: ≥ 32 random bytes, base64 (plan B2). */
+  ADDRESS_ENC_KEY: optionalSecret.refine((v) => v === undefined || Buffer.from(v, "base64").length >= 32, "must decode to >= 32 bytes"),
+  /** Approved WhatsApp utility template for alerts outside the 24-hour window (§5.7); unset → free-form only. */
+  WHATSAPP_ALERT_TEMPLATE: optionalSecret.refine((v) => v === undefined || /^[a-z0-9_]{1,512}$/.test(v), "lower-case letters, digits and _"),
+  /** Template language codes per reply language, e.g. "en:en,hi:hi,ta:ta" (must match the approved translations). */
+  WHATSAPP_ALERT_TEMPLATE_LANGS: optionalSecret.refine((v) => v === undefined || parseTemplateLangs(v) !== null, "en:<code>,hi:<code>,ta:<code>"),
+  /** The business number (digits, international format) for wa.me invite links. */
+  WHATSAPP_BUSINESS_NUMBER: optionalSecret.refine((v) => v === undefined || /^[1-9]\d{7,14}$/.test(v), "digits in international format, no +"),
+  /** The Telegram bot's username, for t.me deep links (without @). */
+  TELEGRAM_BOT_USERNAME: optionalSecret.refine((v) => v === undefined || /^[A-Za-z][A-Za-z0-9_]{4,31}$/.test(v), "a Telegram bot username"),
+  /** Re-alert an unacted emergency after this many minutes (§7.2: 10). */
+  GUARDIAN_REALERT_MINUTES: z.coerce.number().int().min(1).max(120).default(10),
+  /** Guardians per elder. */
+  GUARDIAN_MAX: z.coerce.number().int().min(1).max(5).default(3),
+  /** Invite code lifetime in hours. */
+  GUARDIAN_INVITE_HOURS: z.coerce.number().int().min(1).max(72).default(24),
+  /** Bearer secret for POST /api/guardian/tick (an external scheduler runs re-alerts with it). */
+  GUARDIAN_TICK_SECRET: optionalSecret.refine((v) => v === undefined || /^[A-Za-z0-9_-]{24,256}$/.test(v), "24-256 chars of A-Z a-z 0-9 _ -"),
 });
+
+/** "en:en,hi:hi,ta:ta" → per-language template codes; missing languages fall back to the en code. */
+export function parseTemplateLangs(spec: string): Record<"en" | "hi" | "ta", string> | null {
+  const out: Partial<Record<"en" | "hi" | "ta", string>> = {};
+  for (const part of spec.split(",")) {
+    const m = part.trim().match(/^(en|hi|ta):([A-Za-z_]{2,15})$/);
+    if (!m) return null;
+    out[m[1] as "en" | "hi" | "ta"] = m[2];
+  }
+  if (!out.en) return null;
+  return { en: out.en, hi: out.hi ?? out.en, ta: out.ta ?? out.en };
+}
 
 export type Env = z.infer<typeof EnvSchema>;
 
@@ -105,5 +136,8 @@ export function integrationStatus(env: Env = getEnv()) {
     registries: !!(env.SUPABASE_URL && supabaseServerKey(env)),
     whatsapp: !!(env.USER_ID_HMAC_KEY && env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_APP_SECRET && env.WHATSAPP_VERIFY_TOKEN),
     telegram: !!(env.USER_ID_HMAC_KEY && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET),
+    guardian: !!(env.USER_ID_HMAC_KEY && env.ADDRESS_ENC_KEY),
+    guardianDurable: !!(env.USER_ID_HMAC_KEY && env.ADDRESS_ENC_KEY && env.SUPABASE_URL && supabaseServerKey(env)),
+    alertTemplate: !!env.WHATSAPP_ALERT_TEMPLATE,
   };
 }

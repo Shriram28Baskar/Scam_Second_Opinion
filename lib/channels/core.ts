@@ -1,13 +1,27 @@
-// Channel core (§5, §7.3, §9.3, §9.4): one handler for WhatsApp and Telegram. It takes a
+// Channel core (§5, §7, §9.3, §9.4): one handler for WhatsApp and Telegram. It takes a
 // channel-neutral Incoming and returns the Outgoing messages to send. Provider I/O (media download,
 // sending) stays in the adapters. Nothing here logs message content or user ids.
+//
+// Guardian loop (Day 5, lib/guardian/*), active when CoreDeps.guardian is set:
+//   * onboarding commands and buttons (§7.1), "stop alerts", "delete my data" also wipes the circle;
+//   * every verdict asks the policy (§7.1 step 4) whether to alert, ask, or do nothing. An alert is a
+//     deferred task: the elder's reply is never delayed or replaced by it, and an emergency alert
+//     goes out from the same path that answers first, with no question (§13 beat 4);
+//   * elder buttons after a verdict (§7.3): [Tell <guardian>] [What should I do?] [I already paid];
+//   * "I already paid" (§7.5): 1930 first, guardians paged as URGENT, then skippable prompts.
+// Without a guardian service the Day 3/4 behaviour is unchanged ([Tell me more] [I already paid]).
 
 import commands from "../../data/keywords/chat_commands.json";
+import { seedFromResult, type AlertSeed, type InputKind } from "../guardian/alert";
+import { PAID_STEPS, acceptAnswer, paidSummary, promptFor, type PaidState } from "../guardian/paid";
+import { BTN, type GuardianService, type Who } from "../guardian/service";
+import type { AlertPolicy } from "../guardian/store";
 import { t } from "../i18n";
 import type { LlmProvider } from "../llm/provider";
 import { transcribeImage } from "../llm/vision";
 import { analyze, type AnalyzeDeps } from "../pipeline";
 import { inputRef } from "../pipeline/checks/common";
+import { extractEntities } from "../pipeline/extract";
 import { detectLanguage } from "../pipeline/normalize";
 import { buildReport, type Report } from "../pipeline/respond";
 import type { AnalysisResult, Language } from "../pipeline/types";
@@ -17,7 +31,7 @@ import { resolveConfirmation, type ConfirmAnswer } from "../server/confirmFlow";
 import { rateLimit } from "../server/rateLimit";
 import type { SttOptions, SttOutcome } from "../voice/stt";
 import { voiceScript, type TtsOutcome } from "../voice/tts";
-import { BUTTON_IDS, type ChannelId, type ChannelStore, type ChatSession, type Incoming, type Outgoing } from "./types";
+import { BUTTON_IDS, type Button, type ChannelId, type ChannelStore, type ChatSession, type Incoming, type Outgoing } from "./types";
 
 export interface CoreDeps {
   analyze: AnalyzeDeps;
@@ -36,13 +50,22 @@ export interface CoreDeps {
   confirm?: { key: Buffer; ttlSeconds: number };
   limitPerHour: number;
   log?: (event: Record<string, unknown>) => void;
+  /** Guardian loop (lib/guardian/service.ts). Absent → guardian commands say "not available yet". */
+  guardian?: GuardianService;
+  /**
+   * Runs side effects (guardian alerts, window-clock updates) without holding the reply. The webhook
+   * starts them alongside sending the reply; when absent they run before handleIncoming returns.
+   */
+  defer?: (task: () => Promise<void>) => void;
+  /** When the provider's webhook reached us (alerts.latency_ms is measured from here). */
+  receivedAt?: number;
 }
 
-type CommandName = "help" | "language" | "paid" | "delete" | "guardian" | "stop_alerts" | "greetings" | "off_topic";
+type CommandName = "help" | "language" | "paid" | "delete" | "guardian" | "add_guardian" | "stop_alerts" | "greetings" | "off_topic";
 
 const squash = (s: string) => s.normalize("NFKC").toLowerCase().trim().replace(/[\s.!?।,]+$/u, "").replace(/\s+/g, " ");
 const COMMAND_INDEX = new Map<string, CommandName>();
-for (const name of ["help", "language", "paid", "delete", "guardian", "stop_alerts", "greetings", "off_topic"] as CommandName[]) {
+for (const name of ["help", "language", "paid", "delete", "guardian", "add_guardian", "stop_alerts", "greetings", "off_topic"] as CommandName[]) {
   for (const phrase of (commands as unknown as Record<CommandName, string[]>)[name]) COMMAND_INDEX.set(squash(phrase), name);
 }
 
@@ -51,21 +74,28 @@ export function matchCommand(text: string): CommandName | null {
   return COMMAND_INDEX.get(squash(text)) ?? null;
 }
 
-const LANG_BUTTONS = (lang: Language) => (["en", "hi", "ta"] as Language[]).map((l) => ({ id: BUTTON_IDS.lang(l), title: t(lang, `btn.lang.${l}`) }));
+/** Guardian invite links: WhatsApp prefilled "JOIN <code>", Telegram deep link "/start g_<code>". */
+const JOIN_RE = /^(?:\/start\s+g_|\/?join\s+)([A-Za-z0-9][A-Za-z0-9 -]{6,14})$/i;
+/** Free text this long during a prompt is a forwarded message to check, not an answer. */
+const MAX_ANSWER_CHARS = 300;
 
-const verdictButtons = (lang: Language) => [
+const LANG_BUTTONS = (lang: Language) => (["en", "hi", "ta"] as Language[]).map((l) => ({ id: BUTTON_IDS.lang(l), title: t(lang, `btn.lang.${l}`) }));
+const clip20 = (s: string) => ([...s].length <= 20 ? s : [...s].slice(0, 19).join("") + "…");
+
+const legacyButtons = (lang: Language) => [
   { id: BUTTON_IDS.more, title: t(lang, "btn.more") },
   { id: BUTTON_IDS.paid, title: t(lang, "btn.paid") },
 ];
 
 /** Elder-side reply (§7.3): one verdict line, ≤ 2 reasons, exactly one action, the calm body line. */
-export function renderVerdict(report: Report): string {
+export function renderVerdict(report: Report, extra?: string): string {
   const lines: string[] = [];
   if (report.emergency) lines.push(`🚨 ${report.emergency}`, "");
   lines.push(report.title);
   for (const r of report.reasons.slice(0, 2)) lines.push(`• ${r}`);
   if (report.action) lines.push("", report.action);
   lines.push("", report.body);
+  if (extra) lines.push("", extra);
   return lines.join("\n").slice(0, 1000);
 }
 
@@ -104,20 +134,39 @@ async function loadSession(d: CoreDeps, key: string): Promise<ChatSession | null
   }
 }
 
-function verdictMessages(result: AnalysisResult, lang: Language, voice: boolean): { out: Outgoing[]; more: string } {
-  const report = buildReport(result, lang);
-  const out: Outgoing = { text: renderVerdict(report), buttons: verdictButtons(lang) };
-  if (voice) out.voice = { script: voiceScript(report), lang };
-  return { out: [out], more: renderMore(report, lang) };
+/** Scammer details worth prefilling in a complaint: phone numbers, UPI ids and links (never secrets). */
+function scammerDetails(text: string): string[] {
+  const values = extractEntities(text.slice(0, 4000)).inputs.filter((i) => i.kind === "phone" || i.kind === "upi" || i.kind === "url").map((i) => redact(i.value).slice(0, 200));
+  return [...new Set(values)].slice(0, 5);
 }
 
 export async function handleIncoming(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
+  if (d.defer) return handle(msg, d);
+  const pending: (() => Promise<void>)[] = [];
+  const out = await handle(msg, { ...d, defer: (task) => void pending.push(task) });
+  for (const task of pending) await task();
+  return out;
+}
+
+async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
   const log = d.log ?? (() => undefined);
   const key = d.userKey(msg.channel, msg.userId);
   const session = await loadSession(d, key);
   const textLang = msg.kind === "text" ? detectLanguage(msg.text).language : undefined;
   const lang: Language = session?.lang ?? textLang ?? "en";
+  const receivedAt = d.receivedAt ?? Date.now();
+  const g = d.guardian;
+  const who: Who = { channel: msg.channel, key, replyTo: msg.replyTo, name: msg.profileName, lang };
   log({ event: "check_received", channel: msg.channel, kind: msg.kind, forwarded: !!msg.forwarded });
+
+  /** Side effects that must not hold the reply. Failures are logged by name only. */
+  const later = (name: string, task: () => Promise<void>) =>
+    (d.defer as NonNullable<CoreDeps["defer"]>)(() =>
+      task().catch((e: unknown) => {
+        log({ event: "guardian_task_failed", task: name, error: e instanceof Error ? e.name : "unknown" });
+      }),
+    );
+  if (g) later("touch", () => g.touch(who)); // window clock for circle participants only
 
   // ---- Buttons ----
   if (msg.kind === "button") {
@@ -129,42 +178,64 @@ export async function handleIncoming(msg: Incoming, d: CoreDeps): Promise<Outgoi
       return [{ text: t(l, "chat.languageSet") }];
     }
     if (id === BUTTON_IDS.more) return [{ text: session?.more ?? t(lang, "chat.nothingMore") }];
-    if (id === BUTTON_IDS.paid) return paidFlow(lang, log);
+    if (id === BUTTON_IDS.todo) return [{ text: todoText() }];
+    if (id === BUTTON_IDS.paid) return paidStart();
+    if (id === BUTTON_IDS.paidSkip) return paidAnswer({ skip: true });
+    if (id === BUTTON_IDS.paidDone) return paidAnswer({ done: true });
     if (id === BUTTON_IDS.yes || id === BUTTON_IDS.skip) return answer(id === BUTTON_IDS.yes ? "yes" : "skip", undefined);
     if (id === BUTTON_IDS.no) {
       if (!session?.pendingToken) return [{ text: t(lang, "chat.confirmExpired") }];
       await saveSession(d, key, session, { awaitingCorrection: true });
       return [{ text: t(lang, "chat.typeCorrection"), buttons: [{ id: BUTTON_IDS.skip, title: t(lang, "btn.skip") }] }];
     }
+    if (g) {
+      const out = await guardianButton(g, id);
+      if (out) return out;
+    }
     return [{ text: t(lang, "chat.help") }];
   }
 
-  // ---- Text: correction, command, greeting/off-topic, or content to check ----
+  // ---- Text: prompt answers, invite codes, commands, or content to check ----
   if (msg.kind === "text") {
-    if (session?.awaitingCorrection && session.pendingToken && !matchCommand(msg.text)) return answer("no", [msg.text.slice(0, 200)]);
     const cmd = matchCommand(msg.text);
+    const shortAnswer = !cmd && [...msg.text].length <= MAX_ANSWER_CHARS;
+    if (session?.awaitingCorrection && session.pendingToken && !cmd) return answer("no", [msg.text.slice(0, 200)]);
+    if (session?.paid && shortAnswer) return paidAnswer({ text: msg.text });
+    if (g && session?.awaitingPhone && shortAnswer) {
+      await saveSession(d, key, session, { awaitingPhone: undefined });
+      return g.savePhone(who, msg.text);
+    }
+    const join = msg.text.trim().match(JOIN_RE);
+    if (join && !cmd) {
+      if (!g) return [{ text: t(lang, "chat.notYet") }];
+      if (!rateLimit(`join:${key}`, 10).allowed) return [{ text: t(lang, "chat.rateLimited") }];
+      return g.joinPrompt(who, join[1]);
+    }
     if (cmd === "help" || cmd === "greetings") return [{ text: t(lang, "chat.help") }];
     if (cmd === "off_topic") {
       log({ event: "off_topic" }); // §9.4: counted, never sent to the LLM
       return [{ text: t(lang, "chat.scope") }];
     }
     if (cmd === "language") return [{ text: t(lang, "chat.languagePick"), buttons: LANG_BUTTONS(lang) }];
-    if (cmd === "paid") return paidFlow(lang, log);
+    if (cmd === "paid") return paidStart();
     if (cmd === "delete") {
       try {
         await d.store.deleteSession(key);
+        if (g) await g.deleteUser(msg.channel, key); // §11: the user, circle membership and alerts
       } catch {
-        log({ event: "session_store_failed", op: "delete" });
+        log({ event: "data_delete_failed", channel: msg.channel });
         return [{ text: t(lang, "chat.error") }]; // never claim a deletion that did not happen
       }
       log({ event: "data_deleted", channel: msg.channel });
       return [{ text: t(lang, "chat.deleted") }];
     }
-    if (cmd === "guardian" || cmd === "stop_alerts") return [{ text: t(lang, "chat.notYet") }];
+    if (cmd === "guardian") return g ? g.menu(who) : [{ text: t(lang, "chat.notYet") }];
+    if (cmd === "add_guardian") return g ? g.startInvite(who) : [{ text: t(lang, "chat.notYet") }];
+    if (cmd === "stop_alerts") return g ? g.stopAlerts(who) : [{ text: t(lang, "chat.notYet") }];
     if (!limited()) return [{ text: t(lang, "chat.rateLimited") }];
     try {
       const result = await analyze({ text: msg.text, language: session?.lang }, d.analyze);
-      return finish(result, session?.lang ?? result.language, { pendingToken: undefined, awaitingCorrection: undefined }, false);
+      return finish(result, session?.lang ?? result.language, { pendingToken: undefined, awaitingCorrection: undefined, paid: undefined, awaitingPhone: undefined }, false, "text", msg.text);
     } catch {
       log({ event: "check_failed", channel: msg.channel });
       return [{ text: t(lang, "chat.error") }];
@@ -244,7 +315,7 @@ export async function handleIncoming(msg: Incoming, d: CoreDeps): Promise<Outgoi
     }
     if (token && d.confirm) {
       const report = buildReport(result, replyLang);
-      await saveSession(d, key, session, { pendingToken: token, awaitingCorrection: false, more: renderMore(report, replyLang) });
+      await saveSession(d, key, session, { pendingToken: token, awaitingCorrection: false, more: renderMore(report, replyLang), paid: undefined, awaitingPhone: undefined });
       log({ event: "confirm_asked", origin, values: pending.length });
       const question = [t(replyLang, "ui.confirmQuestion"), ...pending.map((i) => `• ${redact(i.value)}`), "", `(${report.title})`].join("\n");
       return [
@@ -258,8 +329,10 @@ export async function handleIncoming(msg: Incoming, d: CoreDeps): Promise<Outgoi
         },
       ];
     }
-    // Emergency (§13 beat 4): the verdict goes out first, never held behind a question.
-    return finish(result, replyLang, { pendingToken: undefined, awaitingCorrection: undefined }, origin === "stt");
+    // Emergency (§13 beat 4): the verdict goes out first, never held behind a question, and the
+    // guardian alert leaves from finish() on this same path.
+    const text = [modelText, caption].filter(Boolean).join("\n");
+    return finish(result, replyLang, { pendingToken: undefined, awaitingCorrection: undefined, paid: undefined, awaitingPhone: undefined }, origin === "stt", origin === "stt" ? "audio" : "image", text);
   }
 
   /** VOICE_REPLIES: "all" voices every verdict; "voice" only answers to voice notes; never without TTS. */
@@ -267,11 +340,38 @@ export async function handleIncoming(msg: Incoming, d: CoreDeps): Promise<Outgoi
     return !!d.tts && (d.voiceReplies === "all" || (d.voiceReplies === "voice" && fromVoice));
   }
 
-  async function finish(result: AnalysisResult, replyLang: Language, patch: Partial<ChatSession>, fromVoice: boolean): Promise<Outgoing[]> {
-    const { out, more } = verdictMessages(result, replyLang, wantVoice(fromVoice));
-    await saveSession(d, key, session, { ...patch, more });
-    log({ event: "verdict", channel: msg.channel, verdict: result.verdict, floor: result.floor.verdict, emergency: result.emergency, coverageComplete: result.coverage.complete });
-    return out;
+  async function finish(result: AnalysisResult, replyLang: Language, patch: Partial<ChatSession>, fromVoice: boolean, inputKind: InputKind, rawText: string): Promise<Outgoing[]> {
+    const report = buildReport(result, replyLang);
+    const more = renderMore(report, replyLang);
+    const view = g ? await g.circleOf(who) : null;
+    const decision = g ? g.decision(view, { kind: "verdict", verdict: result.verdict, emergency: result.emergency }) : ({ action: "none" } as const);
+    const seed = seedFromResult(result, inputKind, receivedAt, rawText, view?.circle.shareRawContent ?? false);
+    const guardianName = g ? g.guardianLabel(view, replyLang) : "";
+    const hasGuardian = !!view && view.circle.guardians.length > 0;
+    let extra: string | undefined;
+    if (decision.action === "alert") extra = t(replyLang, "guardian.telling", { guardian: guardianName });
+    else if (decision.action === "ask") extra = t(replyLang, "guardian.ask", { guardian: guardianName });
+    else if (g && !hasGuardian && result.verdict !== "NO_SIGNS_FOUND") extra = t(replyLang, "guardian.noFamily");
+
+    let buttons: Button[];
+    if (!g) buttons = legacyButtons(replyLang);
+    else {
+      const first: Button[] = decision.action === "alert" ? [] : hasGuardian ? [{ id: BUTTON_IDS.tell, title: clip20(t(replyLang, "btn.tell", { name: guardianName })) }] : [{ id: BUTTON_IDS.addFamily, title: t(replyLang, "btn.addFamily") }];
+      buttons = [...first, { id: BUTTON_IDS.todo, title: t(replyLang, "btn.todo") }, { id: BUTTON_IDS.paid, title: t(replyLang, "btn.paid") }];
+    }
+    const out: Outgoing = { text: renderVerdict(report, extra), buttons };
+    if (wantVoice(fromVoice)) out.voice = { script: voiceScript(report), lang: replyLang };
+
+    if (g && view && decision.action === "alert") {
+      const told = report.emergency || report.action || report.title;
+      later("alert", async () => {
+        const reached = await g.raise(view, decision, { seed }, told, receivedAt);
+        if (reached === 0) await g.elderCouldNotReach({ ...who, lang: replyLang }, view);
+      });
+    }
+    await saveSession(d, key, session, { ...patch, more, seed, told: decision.action === "alert", lastEntities: scammerDetails(rawText) });
+    log({ event: "verdict", channel: msg.channel, verdict: result.verdict, floor: result.floor.verdict, emergency: result.emergency, coverageComplete: result.coverage.complete, guardian: decision.action });
+    return [out];
   }
 
   async function answer(kind: ConfirmAnswer, corrections: string[] | undefined): Promise<Outgoing[]> {
@@ -287,11 +387,109 @@ export async function handleIncoming(msg: Incoming, d: CoreDeps): Promise<Outgoi
       return [{ text: t(lang, "chat.confirmExpired") }];
     }
     log({ event: "confirm_answered", answer: kind, corrections: corrections?.length ?? 0 });
-    return finish(outcome.result, outcome.lang ?? lang, { pendingToken: undefined, awaitingCorrection: undefined }, outcome.origin === "stt");
+    return finish(outcome.result, outcome.lang ?? lang, { pendingToken: undefined, awaitingCorrection: undefined }, outcome.origin === "stt", outcome.origin === "stt" ? "audio" : "image", outcome.text);
   }
-}
 
-function paidFlow(lang: Language, log: (e: Record<string, unknown>) => void): Outgoing[] {
-  log({ event: "paid_flow_started" }); // §7.5; guardian paging arrives with the guardian loop (Day 5)
-  return [{ text: t(lang, "chat.paid") }];
+  /** [What should I do?]: concrete steps for the last verdict, then the "Tell me more" detail. */
+  function todoText(): string {
+    const s: AlertSeed | undefined = session?.seed;
+    if (!s) return session?.more ?? t(lang, "chat.nothingMore");
+    const steps = t(lang, s.emergency ? "todo.emergency" : `todo.${s.verdict}`);
+    return [steps, "", session?.more ?? ""].join("\n").trim().slice(0, 3800);
+  }
+
+  // ---- Guardian buttons (onboarding, settings, alerts) ----
+  async function guardianButton(gs: GuardianService, id: string): Promise<Outgoing[] | null> {
+    if (id === BUTTON_IDS.tell) return tellGuardian(gs);
+    if (id === BUTTON_IDS.addFamily) return gs.startInvite(who);
+    const inv = id.match(/^inv:([ad]):([A-Z0-9]{8})$/);
+    if (inv) return inv[1] === "a" ? gs.accept(who, inv[2]) : gs.decline(who, inv[2]);
+    const pol = id.match(/^pol:(ALWAYS_HIGH|ASK_ME_FIRST|ONLY_EMERGENCY)$/);
+    if (pol) return gs.setPolicy(who, pol[1] as AlertPolicy);
+    if (id === BTN.overrideOff) return gs.setPolicy(who, "override_off");
+    if (id === BTN.overrideOn) return gs.setPolicy(who, "override_on");
+    if (id === BTN.rawOn) return gs.setPolicy(who, "raw_on");
+    if (id === BTN.rawOff) return gs.setPolicy(who, "raw_off");
+    if (id === BTN.sharePhone) {
+      const r = await gs.sharePhone(who);
+      if (r.awaitTyped) await saveSession(d, key, session, { awaitingPhone: true });
+      return r.out;
+    }
+    const al = id.match(/^al:([hd]):(.+)$/);
+    if (al) return gs.onAlertButton(who, al[1] === "h" ? "handling" : "details", al[2]);
+    if (msg.kind === "button" && msg.contextId) return gs.onTemplateTap(who, msg.contextId, id);
+    return null;
+  }
+
+  /** [Tell <guardian>]: the elder's explicit request for this one alert (also under ASK_ME_FIRST). */
+  async function tellGuardian(gs: GuardianService): Promise<Outgoing[]> {
+    const s = session?.seed;
+    if (!s) return [{ text: t(lang, "chat.nothingMore") }];
+    if (session?.told) return [{ text: t(lang, "guardian.telling", { guardian: gs.guardianLabel(await gs.circleOf(who), lang) }) }];
+    const view = await gs.circleOf(who);
+    const dec = gs.decision(view, { kind: "manual", verdict: s.verdict, emergency: s.emergency });
+    if (!view || dec.action !== "alert") return gs.startInvite(who);
+    const report = buildReport({ verdict: s.verdict, emergency: s.emergency, evidence: s.evidence, coverage: { complete: s.incomplete.length === 0, incomplete: s.incomplete.map((checkId) => ({ checkId })) }, contradictions: s.contradictions.map((kind) => ({ kind })), language: s.language } as unknown as AnalysisResult, lang);
+    const told = report.emergency || report.action || report.title;
+    later("alert", async () => {
+      const reached = await gs.raise(view, dec, { seed: { ...s, inputKind: "manual" } }, told, receivedAt);
+      if (reached === 0) await gs.elderCouldNotReach(who, view);
+    });
+    await saveSession(d, key, session, { told: true });
+    log({ event: "tell_guardian" });
+    return [{ text: t(lang, "guardian.telling", { guardian: gs.guardianLabel(view, lang) }) }];
+  }
+
+  // ---- "I already paid" (§7.5) ----
+  async function paidStart(): Promise<Outgoing[]> {
+    log({ event: "paid_flow_started" });
+    let extra = "";
+    if (g) {
+      const view = await g.circleOf(who);
+      const dec = g.decision(view, { kind: "paid" });
+      if (view && dec.action === "alert") {
+        extra = "\n\n" + t(lang, "paid.telling", { guardian: g.guardianLabel(view, lang) });
+        later("paid_alert", async () => {
+          const reached = await g.raise(view, dec, { paid: { at: receivedAt, details: [], lang } }, t(lang, "paid.told"), receivedAt);
+          if (reached === 0) await g.elderCouldNotReach(who, view);
+        });
+      }
+    }
+    // 1930 first, before any question (§7.5 step 1). tel:1930 for phones that linkify tel: URIs.
+    const first: Outgoing = { text: `📞 tel:1930\n${t(lang, "chat.paid")}${extra}` };
+    const state: PaidState = { step: 0, answers: {}, startedAt: receivedAt, prefill: session?.lastEntities };
+    await saveSession(d, key, session, { paid: state, pendingToken: undefined, awaitingCorrection: undefined, awaitingPhone: undefined });
+    return [first, { text: `${t(lang, "paid.intro")}\n\n${promptFor(lang, 0)}`, buttons: paidButtons() }];
+  }
+
+  function paidButtons(): Button[] {
+    return [
+      { id: BUTTON_IDS.paidSkip, title: t(lang, "btn.skip") },
+      { id: BUTTON_IDS.paidDone, title: t(lang, "btn.finish") },
+    ];
+  }
+
+  async function paidAnswer(a: { text?: string; skip?: boolean; done?: boolean }): Promise<Outgoing[]> {
+    const st = session?.paid;
+    if (!st) return [{ text: t(lang, "chat.confirmExpired") }];
+    const state: PaidState = { ...st, answers: { ...st.answers } };
+    const field = PAID_STEPS[state.step];
+    if (a.text !== undefined && field) {
+      const r = acceptAnswer(field, a.text);
+      if (!r.ok) {
+        log({ event: "paid_answer_refused", field, reason: r.reason }); // never the value
+        const msgKey = r.reason === "secret" ? "paid.secret" : field === "utr" ? "paid.invalid.utr" : "paid.invalid.amount";
+        return [{ text: `${t(lang, msgKey)}\n\n${promptFor(lang, state.step)}`, buttons: paidButtons() }];
+      }
+      state.answers[field] = r.value;
+      state.step++;
+    } else if (a.skip) state.step++;
+    if (a.done || state.step >= PAID_STEPS.length) {
+      await saveSession(d, key, session, { paid: undefined });
+      log({ event: "paid_flow_finished", answered: Object.keys(state.answers).length });
+      return [...paidSummary(lang, state).map((text) => ({ text })), { text: t(lang, "paid.done") }];
+    }
+    await saveSession(d, key, session, { paid: state });
+    return [{ text: promptFor(lang, state.step), buttons: paidButtons() }];
+  }
 }
