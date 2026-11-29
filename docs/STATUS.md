@@ -1,4 +1,4 @@
-# Build status (2026-11-28)
+# Build status (2026-11-29)
 
 ## What works now
 
@@ -42,9 +42,16 @@
   `/api/telegram/webhook` (secret header) share one core: commands in en/hi/ta, the
   stay-in-scope reply, verdicts with [Tell me more] [I already paid], and the screenshot
   confirm question as buttons. Enabled by `USER_ID_HMAC_KEY` plus each channel's tokens.
-  Voice notes reply "not yet" until Day 4.
+- **Voice notes** (Day 4): WhatsApp/Telegram voice notes are transcribed (Sarvam Saaras under
+  30 s; Gemini audio for longer notes or when Sarvam fails) and checked like a screenshot: words
+  heard are origin `stt`, capped until confirmed, with the same one confirm question. Emergencies
+  reply first, never behind a question. Optional voice replies (Sarvam Bulbul, MP3) with
+  `VOICE_REPLIES=1` (answers to voice notes) or `all` (every verdict); the text is always sent
+  first. Needs `SARVAM_API_KEY` + `SARVAM_STT_MODEL` and/or `GEMINI_API_KEY` + `GEMINI_MODEL_STT`;
+  voice replies also need `SARVAM_TTS_MODEL` + `SARVAM_TTS_SPEAKER`. Try it with
+  `npm run voice:smoke`. **Not yet validated with real keys.**
 - **Quality gate**: `npm run check` (typecheck, lint with zero warnings,
-  251 unit tests, 21 database tests on PGlite, production build) passes.
+  344 unit tests, 21 database tests on PGlite, production build) passes.
 
 ## Owner checklist (≈ 20 minutes, unlocks the strongest demo)
 
@@ -88,7 +95,11 @@
 
 ## Not done or not verified
 
-- No live Gemini or Safe Browsing call has been made (no keys yet).
+- No live Gemini, Safe Browsing, Sarvam or Telegram/WhatsApp call has succeeded (no keys yet).
+  Real endpoints were reached with fake keys only, to check the error paths.
+- A SEBI registration number (typed, read or heard) can't give SCAM until the SEBI entry in
+  `data/registries/sources.json` is verified by a person (cap C8), so the §13 beat-2 SEBI proof
+  also waits on that.
 - No commits or pushes. All work is uncommitted on branch
   `m0b-implementation` for your review.
 - `supabase/config.jsonc` (from M0b, local Docker) still targets the local

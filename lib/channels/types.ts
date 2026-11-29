@@ -19,7 +19,7 @@ export interface IncomingBase {
 export type Incoming =
   | (IncomingBase & { kind: "text"; text: string })
   | (IncomingBase & { kind: "image"; mediaId: string; mimeType?: string; caption?: string })
-  | (IncomingBase & { kind: "audio"; mediaId: string; mimeType?: string; voice: boolean })
+  | (IncomingBase & { kind: "audio"; mediaId: string; mimeType?: string; voice: boolean; /** Sender-supplied (Telegram); untrusted, routing only. */ durationSeconds?: number })
   | (IncomingBase & { kind: "button"; buttonId: string; callbackId?: string })
   | (IncomingBase & { kind: "unsupported"; providerType: string });
 
@@ -34,6 +34,11 @@ export interface Outgoing {
   text: string;
   /** At most 3 (WhatsApp reply-button limit). */
   buttons?: Button[];
+  /**
+   * Also say this as a voice message, AFTER the text is sent (VOICE_REPLIES). Synthesised by the
+   * delivery step, so a TTS or upload failure can never delay or replace the text reply.
+   */
+  voice?: { script: string; lang: Language };
 }
 
 export interface ChatSession {

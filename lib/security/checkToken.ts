@@ -1,4 +1,4 @@
-// Stateless confirm-question token (§6.3a.4, plan 2.2). It carries the OCR transcript and the values
+// Stateless confirm-question token (§6.3a.4, plan 2.2). It carries the OCR/STT transcript and the values
 // awaiting confirmation, so the server stores nothing between "I read X, is that right?" and the
 // answer. AES-256-GCM, not just a signature: the transcript can contain personal details, so the
 // token must be confidential as well as tamper-proof. The key comes from env (CHECK_TOKEN_KEY,
@@ -15,6 +15,8 @@ export const CheckTokenPayload = z.object({
   v: z.literal(1),
   text: z.string().max(8000),
   lang: z.enum(["en", "hi", "ta"]).optional(),
+  /** Where the text came from: a screenshot (ocr) or a voice note (stt). Older tokens have none → ocr. */
+  origin: z.enum(["ocr", "stt"]).optional(),
   /** Text typed next to the image (caption), analysed as message_text. */
   supplement: z.string().max(1000).optional(),
   /** inputRef()s of the values the user is asked to confirm. URLs can legitimately be ~2,000 chars. */

@@ -156,6 +156,31 @@ export class WhatsAppClient {
     return { ok: false, status: res.status, errorCode: err?.error?.code };
   }
 
+  /**
+   * Voice reply: upload the audio (POST /<PHONE_NUMBER_ID>/media, multipart file/type/messaging_product;
+   * Meta keeps uploaded media for 30 days), then send it as a basic audio message. audio/mpeg is a
+   * supported audio type; a WhatsApp "voice message" proper needs OGG/Opus, which we don't produce.
+   */
+  async sendAudio(to: Incoming["replyTo"], bytes: Uint8Array, mimeType: string): Promise<{ ok: boolean; status: number; errorCode?: number }> {
+    const form = new FormData();
+    form.set("messaging_product", "whatsapp");
+    form.set("type", mimeType);
+    form.set("file", new Blob([bytes as BlobPart], { type: mimeType }), mimeType === "audio/mpeg" ? "verdict.mp3" : "verdict.ogg");
+    const up = await this.fetchImpl(`${this.base}/${encodeURIComponent(this.cfg.phoneNumberId)}/media`, { method: "POST", headers: this.auth(), body: form, signal: AbortSignal.timeout(15_000) });
+    const info = (await up.json().catch(() => null)) as { id?: unknown; error?: { code?: number } } | null;
+    if (!up.ok || typeof info?.id !== "string" || !/^[A-Za-z0-9_.-]{1,128}$/.test(info.id)) return { ok: false, status: up.status, errorCode: info?.error?.code };
+    const addressing = to.kind === "bsuid" ? { recipient: to.value } : { to: to.value };
+    const res = await this.fetchImpl(`${this.base}/${encodeURIComponent(this.cfg.phoneNumberId)}/messages`, {
+      method: "POST",
+      headers: { ...this.auth(), "content-type": "application/json" },
+      body: JSON.stringify({ messaging_product: "whatsapp", recipient_type: "individual", ...addressing, type: "audio", audio: { id: info.id } }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) return { ok: true, status: res.status };
+    const err = (await res.json().catch(() => null)) as { error?: { code?: number } } | null;
+    return { ok: false, status: res.status, errorCode: err?.error?.code };
+  }
+
   /** Mark as read and show "typing…" (dismissed on reply or after 25 s). Best effort. */
   async markReadTyping(messageId: string): Promise<void> {
     await this.fetchImpl(`${this.base}/${encodeURIComponent(this.cfg.phoneNumberId)}/messages`, {

@@ -14,8 +14,10 @@ const SNAPSHOT_TTL_MS = 60_000;
 const NO_SNAPSHOT_TTL_MS = 10_000;
 
 export class RegistryStoreError extends Error {
-  constructor(readonly op: string) {
+  readonly op: string;
+  constructor(op: string) {
     super(`registry store: ${op} failed`);
+    this.op = op;
   }
 }
 
@@ -31,10 +33,12 @@ interface SnapshotRow {
 export class SupabaseRegistryStore implements RegistryStore {
   private readonly cache = new Map<RegistryId, { at: number; snap: RegistrySnapshot | null }>();
 
-  constructor(
-    private readonly db: SupabaseClient,
-    private readonly now: () => number = Date.now,
-  ) {}
+  private readonly db: SupabaseClient;
+  private readonly now: () => number;
+  constructor(db: SupabaseClient, now: () => number = Date.now) {
+    this.db = db;
+    this.now = now;
+  }
 
   async activeSnapshot(registry: RegistryId): Promise<RegistrySnapshot | null> {
     const hit = this.cache.get(registry);

@@ -26,8 +26,8 @@ const Msg = z
     text: z.string().optional(),
     caption: z.string().optional(),
     photo: z.array(z.object({ file_id: z.string(), file_size: z.number().optional(), width: z.number(), height: z.number() })).optional(),
-    voice: z.object({ file_id: z.string(), mime_type: z.string().optional(), file_size: z.number().optional() }).optional(),
-    audio: z.object({ file_id: z.string(), mime_type: z.string().optional(), file_size: z.number().optional() }).optional(),
+    voice: z.object({ file_id: z.string(), duration: z.number().optional(), mime_type: z.string().optional(), file_size: z.number().optional() }).optional(),
+    audio: z.object({ file_id: z.string(), duration: z.number().optional(), mime_type: z.string().optional(), file_size: z.number().optional() }).optional(),
     forward_origin: z.unknown().optional(),
   })
   .passthrough();
@@ -62,8 +62,9 @@ export function parseTelegramUpdate(body: unknown): { ok: true; messages: Incomi
     const largest = [...m.photo].sort((a, b) => b.width * b.height - a.width * a.height)[0];
     return { ok: true, messages: [{ ...common, kind: "image", mediaId: largest.file_id, mimeType: "image/jpeg", caption: m.caption }] };
   }
-  if (m.voice) return { ok: true, messages: [{ ...common, kind: "audio", mediaId: m.voice.file_id, mimeType: m.voice.mime_type, voice: true }] };
-  if (m.audio) return { ok: true, messages: [{ ...common, kind: "audio", mediaId: m.audio.file_id, mimeType: m.audio.mime_type, voice: false }] };
+  // `duration` is "as defined by the sender": untrusted, used only to route between STT engines.
+  if (m.voice) return { ok: true, messages: [{ ...common, kind: "audio", mediaId: m.voice.file_id, mimeType: m.voice.mime_type, voice: true, durationSeconds: m.voice.duration }] };
+  if (m.audio) return { ok: true, messages: [{ ...common, kind: "audio", mediaId: m.audio.file_id, mimeType: m.audio.mime_type, voice: false, durationSeconds: m.audio.duration }] };
   return { ok: true, messages: [{ ...common, kind: "unsupported", providerType: "other" }] };
 }
 
@@ -98,6 +99,15 @@ export class TelegramClient {
 
   async send(chatId: string, out: Outgoing): Promise<{ ok: boolean; status: number }> {
     const res = await this.call("sendMessage", buildTelegramMessage(chatId, out));
+    return { ok: res.ok, status: res.status };
+  }
+
+  /** sendVoice as a multipart upload (the Bot API takes OGG/Opus, MP3 or M4A; we send MP3). */
+  async sendVoice(chatId: string, bytes: Uint8Array, mimeType: string): Promise<{ ok: boolean; status: number }> {
+    const form = new FormData();
+    form.set("chat_id", chatId);
+    form.set("voice", new Blob([bytes as BlobPart], { type: mimeType }), mimeType === "audio/mpeg" ? "verdict.mp3" : "verdict.ogg");
+    const res = await this.fetchImpl(`https://api.telegram.org/bot${this.botToken}/sendVoice`, { method: "POST", body: form, signal: AbortSignal.timeout(20_000) });
     return { ok: res.ok, status: res.status };
   }
 

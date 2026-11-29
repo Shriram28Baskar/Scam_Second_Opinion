@@ -8,7 +8,8 @@
 
 import { LlmError, type LlmProvider, type LlmRequest, type LlmResponse } from "./provider";
 
-const ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
+export const INTERACTIONS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions";
+const ENDPOINT = INTERACTIONS_ENDPOINT;
 const TIMEOUT_MS = 12_000;
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
@@ -41,11 +42,14 @@ export function extractInteractionText(body: unknown): string {
 
 export class GeminiProvider implements LlmProvider {
   readonly name = "gemini";
-  constructor(
-    private readonly apiKey: string,
-    readonly modelId: string,
-    private readonly fetchImpl: FetchLike = fetch,
-  ) {}
+  readonly modelId: string;
+  private readonly apiKey: string;
+  private readonly fetchImpl: FetchLike;
+  constructor(apiKey: string, modelId: string, fetchImpl: FetchLike = fetch) {
+    this.apiKey = apiKey;
+    this.modelId = modelId;
+    this.fetchImpl = fetchImpl;
+  }
 
   async generateJson(req: LlmRequest): Promise<LlmResponse> {
     let res: Response;

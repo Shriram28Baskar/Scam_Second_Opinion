@@ -17,6 +17,10 @@ import { WhatsAppClient } from "../channels/whatsapp";
 import { SupabaseRegistryStore } from "./registryStore";
 import type { TelegramWebhookDeps, WhatsAppWebhookDeps } from "./webhooks";
 import { createServerSupabase } from "./supabase";
+import { sttEngines, ttsEngine, voiceRepliesMode } from "../voice/config";
+import { transcribeAudio } from "../voice/stt";
+
+export { sttEngines, ttsEngine, voiceRepliesMode };
 
 /** Primary model, then a distinct fallback model (§4.1). Model ids come from env only. */
 export function llmProviders(env: Env): LlmProvider[] {
@@ -62,7 +66,20 @@ function coreDeps(env: Env): Omit<CoreDeps, "fetchMedia"> | null {
   const userKey = userKeyFn(env);
   if (!userKey) return null;
   const opts = checkOptions(env);
-  return { analyze: serverDeps(), store: channelStore(env), userKey, vision: opts.visionProviders ?? [], confirm: opts.confirm, limitPerHour: env.CHANNEL_RATE_LIMIT_PER_HOUR, log: (e) => console.log(JSON.stringify(e)) };
+  const engines = sttEngines(env);
+  const tts = ttsEngine(env);
+  return {
+    analyze: serverDeps(),
+    store: channelStore(env),
+    userKey,
+    vision: opts.visionProviders ?? [],
+    stt: engines.length ? (bytes, o) => transcribeAudio(bytes, o, engines) : undefined,
+    tts: tts ? (script, lang) => tts.synthesize(script, lang) : undefined,
+    voiceReplies: voiceRepliesMode(env),
+    confirm: opts.confirm,
+    limitPerHour: env.CHANNEL_RATE_LIMIT_PER_HOUR,
+    log: (e) => console.log(JSON.stringify(e)),
+  };
 }
 
 export function whatsappDeps(env: Env): WhatsAppWebhookDeps | null {

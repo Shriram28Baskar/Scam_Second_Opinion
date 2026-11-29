@@ -1,0 +1,183 @@
+{
+  "version": 3,
+  "note": "M3 voice fixtures (spec §14 M3: 5 voice fixtures). ALL SYNTHETIC: written for this test suite, not recordings or messages from real people. Registration numbers, phone numbers, UPI ids and names are made up. `transcript` is what the fake STT engine returns; `spoken` is what the speaker is supposed to have said (they differ only in the misread fixture). Expected outcomes are derived from spec rules (cited per fixture), never from running the code. `expected_confidence_range` is null by design: self-reported STT confidence is never read by fusion or any gate (§6.1, §6.5 P4). Real-audio accuracy on spoken alphanumerics (V11) is NOT measured here; it needs live Sarvam/Gemini calls. v2: fixtures 003 and 004 state the precondition sebi_register_source_verified=true (the owner verifies the SEBI entry in data/registries/sources.json). Until then cap C8 (SOURCE_UNTRUSTED) holds SEBI_REG_NOT_FOUND at MEDIUM whether or not the number is confirmed, so the verdict does not depend on the heard value and no question is asked; tests/voice-channels.test.ts pins that current behaviour. v3: fixture 001 follows §13 beat 4 (no remote-access app) and carries a heard APK link whose confirmation WOULD change the verdict, so only the emergency override stops the question (v2's AnyDesk line made the verdict SCAM regardless, so the override was never exercised).",
+  "registry_fake": {
+    "sebi_registered": [
+      {
+        "regNo": "INH000054321",
+        "name": "Acme Research",
+        "category": "RA"
+      }
+    ]
+  },
+  "fixtures": [
+    {
+      "fixture_id": "voice-hi-digital-arrest-001",
+      "scenario_category": "digital_arrest",
+      "language": "hi",
+      "duration_seconds": 18,
+      "spoken": "मैं CBI ऑफिसर राजेश बोल रहा हूँ। आपके नाम से ड्रग्स वाला पार्सल पकड़ा गया है। वीडियो कॉल पर रहिए और परिवार में किसी को मत बताइए। आपके बैंक खाते की जाँच होगी, इसके लिए यह ऐप डाउनलोड कीजिए https://cbi-verify.example/app/CBIVerify.apk",
+      "transcript": "मैं CBI ऑफिसर राजेश बोल रहा हूँ। आपके नाम से ड्रग्स वाला पार्सल पकड़ा गया है। वीडियो कॉल पर रहिए और परिवार में किसी को मत बताइए। आपके बैंक खाते की जाँच होगी, इसके लिए यह ऐप डाउनलोड कीजिए https://cbi-verify.example/app/CBIVerify.apk",
+      "fake_llm": {
+        "tactics": [
+          {
+            "code": "VIDEO_CALL_CUSTODY",
+            "quote": "वीडियो कॉल पर रहिए"
+          },
+          {
+            "code": "SECRECY_ISOLATION",
+            "quote": "परिवार में किसी को मत बताइए"
+          }
+        ],
+        "scam_type": "digital_arrest",
+        "risk": 95
+      },
+      "expected_classification": "NOT_SCAM_UNTIL_CONFIRMED",
+      "expected_evidence": [],
+      "expected_confidence_range": null,
+      "expected_confirm_question": false,
+      "expected_emergency": true,
+      "expected_route": "sarvam",
+      "difficulty": "easy",
+      "edge_case": "§13 beat 4 voice note (CBI officer, stay on video, don't tell family) plus a heard APK link. Confirming the link would change the verdict (V_unconfirmed ≠ V_confirmed), so a question is eligible, but the emergency (SECRECY_ISOLATION / VIDEO_CALL_CUSTODY) means the reply goes out first, with no question (§13 beat 4).",
+      "evaluation_notes": "Emergency from model tactics (fuse.ts EMERGENCY_TACTICS). 'बैंक' is a deterministic KYC/banking context phrase (finance_context.json), so a CONFIRMED APK link would be HARD (C4 established deterministically) and the question is eligible. The verdict sent is the unconfirmed one: SCAM cannot rest on the unconfirmed link (C3), and coverage is incomplete, so not NO_SIGNS_FOUND (§6.3a.4). The exact LIKELY_SCAM vs CANT_VERIFY split depends on fusion weights, so only the bounds are asserted.",
+      "preconditions": {
+        "sebi_register_source_verified": false
+      },
+      "expected_classification_not": [
+        "SCAM",
+        "NO_SIGNS_FOUND"
+      ],
+      "expected_question_eligible": true
+    },
+    {
+      "fixture_id": "voice-ta-benign-family-002",
+      "scenario_category": "legitimate",
+      "language": "ta",
+      "duration_seconds": 9,
+      "spoken": "அம்மா, நான் இன்று இரவு ஏழு மணிக்கு வீட்டுக்கு வருவேன். சாப்பாடு வைத்திருங்கள்.",
+      "transcript": "அம்மா, நான் இன்று இரவு ஏழு மணிக்கு வீட்டுக்கு வருவேன். சாப்பாடு வைத்திருங்கள்.",
+      "fake_llm": {
+        "tactics": [],
+        "scam_type": "none",
+        "risk": 2
+      },
+      "expected_classification": "NO_SIGNS_FOUND",
+      "expected_evidence": [],
+      "expected_confidence_range": null,
+      "expected_confirm_question": false,
+      "expected_emergency": false,
+      "expected_route": "sarvam",
+      "difficulty": "easy",
+      "edge_case": "Benign voice note with no value-sensitive inputs: C3 has nothing to cap, so NO_SIGNS_FOUND stays possible (false-alarm guard).",
+      "evaluation_notes": "§6.3a.4: only value-sensitive ocr/stt inputs are capped or make coverage incomplete; this note has none.",
+      "preconditions": {
+        "sebi_register_source_verified": false
+      }
+    },
+    {
+      "fixture_id": "voice-en-sebi-unregistered-003",
+      "scenario_category": "fake_sebi_adviser",
+      "language": "en",
+      "duration_seconds": 14,
+      "spoken": "Hello sir, this is Priya from Wealth Growth Advisory. We are SEBI registered, our registration number is INH000012345. Join our VIP group for guaranteed 30 percent monthly returns.",
+      "transcript": "Hello sir, this is Priya from Wealth Growth Advisory. We are SEBI registered, our registration number is INH000012345. Join our VIP group for guaranteed 30 percent monthly returns.",
+      "fake_llm": {
+        "tactics": [
+          {
+            "code": "GUARANTEED_RETURNS",
+            "quote": "guaranteed 30 percent monthly returns"
+          }
+        ],
+        "scam_type": "stock_tip_group",
+        "risk": 85
+      },
+      "expected_classification": "SCAM",
+      "expected_unconfirmed_not": [
+        "SCAM",
+        "NO_SIGNS_FOUND"
+      ],
+      "expected_evidence": [
+        "SEBI_REG_NOT_FOUND"
+      ],
+      "expected_confidence_range": null,
+      "expected_confirm_question": true,
+      "expected_confirm_values": [
+        "INH000012345"
+      ],
+      "expected_emergency": false,
+      "expected_route": "sarvam",
+      "difficulty": "medium",
+      "edge_case": "SCAM rests on a value heard by STT: it is SCAM only after the user confirms the number (C3).",
+      "evaluation_notes": "§6.3a.4 steps 1-4: V_unconfirmed (C3 caps SEBI_REG_NOT_FOUND at STRONG) differs from V_confirmed (HARD), so exactly one question is asked.",
+      "preconditions": {
+        "sebi_register_source_verified": true
+      }
+    },
+    {
+      "fixture_id": "voice-en-misread-regno-004",
+      "scenario_category": "misread_value",
+      "language": "en",
+      "duration_seconds": 12,
+      "spoken": "This is Acme Research. Our SEBI registration number is INH000054321. This week's market outlook newsletter is attached.",
+      "transcript": "This is Acme Research. Our SEBI registration number is INH000054327. This week's market outlook newsletter is attached.",
+      "user_correction": "INH000054321",
+      "fake_llm": {
+        "tactics": [],
+        "scam_type": "none",
+        "risk": 5
+      },
+      "expected_classification_before_answer_not": [
+        "SCAM",
+        "NO_SIGNS_FOUND"
+      ],
+      "expected_classification": "CANT_VERIFY_OR_LOWER",
+      "expected_evidence": [],
+      "expected_confidence_range": null,
+      "expected_confirm_question": true,
+      "expected_confirm_values": [
+        "INH000054327"
+      ],
+      "expected_emergency": false,
+      "expected_route": "sarvam",
+      "difficulty": "hard",
+      "edge_case": "STT misheard the last digit of a REGISTERED adviser's number (1 → 7). Unconfirmed, the misread value must never produce HARD evidence or SCAM; after 'No' and the typed number, the real registration is found and the misread value's checks are SKIPPED (INPUT_REJECTED_BY_USER).",
+      "evaluation_notes": "§6.3a.4: C3 (never HARD while unconfirmed), REJECTED → SKIPPED, typed correction → user_typed_correction (add-only). V11 (spoken alphanumerics) is the real-world risk this guards against.",
+      "preconditions": {
+        "sebi_register_source_verified": true
+      }
+    },
+    {
+      "fixture_id": "voice-hinglish-upi-pin-long-005",
+      "scenario_category": "upi_pin_request",
+      "language": "en",
+      "duration_seconds": 45,
+      "spoken": "Sir main electricity board se bol raha hoon. Aapka bill pending hai, aaj raat 9 baje connection cut ho jayega. Refund ke liye apna UPI PIN bataiye aur 10 rupaye refund.helpdesk@okaxis pe bhejiye.",
+      "transcript": "Sir main electricity board se bol raha hoon. Aapka bill pending hai, aaj raat 9 baje connection cut ho jayega. Refund ke liye apna UPI PIN bataiye aur 10 rupaye refund.helpdesk@okaxis pe bhejiye.",
+      "fake_llm": {
+        "tactics": [
+          {
+            "code": "ELECTRICITY_DISCONNECT",
+            "quote": "aaj raat 9 baje connection cut ho jayega"
+          }
+        ],
+        "scam_type": "electricity_disconnect",
+        "risk": 90
+      },
+      "expected_classification": "SCAM",
+      "expected_evidence": [
+        "OTP_REQUEST"
+      ],
+      "expected_confidence_range": null,
+      "expected_confirm_question": false,
+      "expected_emergency": false,
+      "expected_route": "gemini",
+      "difficulty": "medium",
+      "edge_case": "Over Sarvam's 30-second REST limit, so it goes to the Gemini fallback. It contains a UPI id (value-sensitive) but the verdict does not depend on it (the PIN request is already SCAM), so no question is asked.",
+      "evaluation_notes": "§6.3a.4 step 3: V_unconfirmed = V_confirmed → don't ask. otp_request is a phrase rule, not value-sensitive.",
+      "preconditions": {
+        "sebi_register_source_verified": false
+      }
+    }
+  ]
+}

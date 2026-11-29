@@ -5,16 +5,15 @@
 
 import { handleIncoming, type CoreDeps } from "../channels/core";
 import { parseTelegramUpdate, verifyTelegramSecret, type TelegramClient } from "../channels/telegram";
-import type { ChannelId, ChannelStore, Incoming } from "../channels/types";
+import type { ChannelId, ChannelStore, Incoming, Outgoing } from "../channels/types";
 import { parseWhatsAppWebhook, verifyWhatsAppChallenge, verifyWhatsAppSignature, type WhatsAppClient } from "../channels/whatsapp";
 import { MAX_IMAGE_BYTES } from "../llm/vision";
+import { MAX_AUDIO_BYTES } from "../voice/stt";
 import { readBodyBytesCapped } from "./checkHandler";
 
 export type Schedule = (task: () => Promise<void>) => void;
 
 const MAX_WEBHOOK_BYTES = 1024 * 1024;
-/** Meta allows audio up to 16 MB; voice notes are far smaller. Day 4 STT accepts ≤ 30 s anyway. */
-const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
 
 const log = (e: Record<string, unknown>) => console.log(JSON.stringify(e));
 
@@ -60,7 +59,7 @@ export async function whatsappReceive(req: Request, d: WhatsAppWebhookDeps, sche
         return;
       }
       await d.client.markReadTyping(msg.messageId);
-      await deliver(msg, core, (out) => d.client.send(msg.replyTo, out));
+      await deliver(msg, core, (out) => d.client.send(msg.replyTo, out), (bytes, mime) => d.client.sendAudio(msg.replyTo, bytes, mime));
     });
   }
   return new Response("ok", { status: 200 });
@@ -102,7 +101,7 @@ export async function telegramReceive(req: Request, d: TelegramWebhookDeps, sche
       }
       if (msg.kind === "button" && msg.callbackId) await d.client.answerCallback(msg.callbackId);
       await d.client.typing(msg.replyTo.value);
-      await deliver(msg, core, (out) => d.client.send(msg.replyTo.value, out));
+      await deliver(msg, core, (out) => d.client.send(msg.replyTo.value, out), (bytes, mime) => d.client.sendVoice(msg.replyTo.value, bytes, mime));
     });
   }
   return new Response("ok", { status: 200 });
@@ -118,7 +117,10 @@ async function claim(store: ChannelStore, channel: ChannelId, messageId: string)
   }
 }
 
-async function deliver(msg: Incoming, core: CoreDeps, send: (out: { text: string; buttons?: { id: string; title: string }[] }) => Promise<{ ok: boolean; status: number }>): Promise<void> {
+type SendResult = Promise<{ ok: boolean; status: number; errorCode?: number }>;
+type SendAudio = (bytes: Uint8Array, mimeType: string) => SendResult;
+
+async function deliver(msg: Incoming, core: CoreDeps, send: (out: Outgoing) => SendResult, sendAudio: SendAudio): Promise<void> {
   const started = Date.now();
   let outs;
   try {
@@ -130,6 +132,22 @@ async function deliver(msg: Incoming, core: CoreDeps, send: (out: { text: string
   for (const out of outs) {
     const r = await send(out).catch(() => ({ ok: false, status: 0 }));
     if (!r.ok) log({ event: "send_failed", channel: msg.channel, status: r.status });
+    if (out.voice) await sendVoiceReply(msg, core, out.voice, sendAudio);
   }
   log({ event: "reply_sent", channel: msg.channel, kind: msg.kind, messages: outs.length, ms: Date.now() - started });
+}
+
+/** Voice goes AFTER the text (VOICE_REPLIES): any failure is logged by code, and the text reply stands. */
+async function sendVoiceReply(msg: Incoming, core: CoreDeps, voice: NonNullable<Outgoing["voice"]>, sendAudio: SendAudio): Promise<void> {
+  if (!core.tts) return;
+  const started = Date.now();
+  const audio = await core.tts(voice.script, voice.lang).catch((e: unknown) => ({ ok: false as const, code: e instanceof Error ? e.name : "unknown" }));
+  if (!audio.ok) {
+    log({ event: "tts_failed", channel: msg.channel, code: audio.code });
+    return;
+  }
+  const r: Awaited<SendResult> = await sendAudio(audio.bytes, audio.mimeType).catch(() => ({ ok: false, status: 0 }));
+  // Meta's numeric error code is content-free and tells a BSUID refusal (131062) from a bad file.
+  if (!r.ok) log({ event: "voice_send_failed", channel: msg.channel, status: r.status, errorCode: r.errorCode });
+  else log({ event: "voice_reply_sent", channel: msg.channel, lang: voice.lang, ms: Date.now() - started });
 }

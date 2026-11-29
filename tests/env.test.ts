@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { integrationStatus, parseEnv, supabaseServerKey } from "../lib/env";
-import { checkOptions, llmProviders, visionProviders } from "../lib/server/deps";
+import { checkOptions, llmProviders, sttEngines, ttsEngine, visionProviders, voiceRepliesMode } from "../lib/server/deps";
 
 describe("environment", () => {
   it("prefers the new Supabase secret key and falls back to the legacy name", () => {
@@ -40,5 +40,46 @@ describe("screenshot and confirm options", () => {
     expect(visionProviders(parseEnv({ GEMINI_API_KEY: "k", GEMINI_MODEL_FAST: "f", GEMINI_MODEL_VISION: "v", GEMINI_MODEL_FALLBACK: "b" })).map((p) => p.modelId)).toEqual(["v", "b"]);
     expect(visionProviders(parseEnv({ GEMINI_API_KEY: "k", GEMINI_MODEL_FAST: "f" })).map((p) => p.modelId)).toEqual(["f"]);
     expect(visionProviders(parseEnv({ GEMINI_MODEL_VISION: "v" }))).toEqual([]);
+  });
+});
+
+describe("voice environment (Day 4: Sarvam STT/TTS, Gemini audio fallback, VOICE_REPLIES)", () => {
+  const sarvam = { SARVAM_API_KEY: "sarvam-secret-value", SARVAM_STT_MODEL: "saaras:v4" };
+  it("STT engines: Sarvam first (≤ 30 s), then Gemini; each needs its key AND a model id from env", () => {
+    expect(sttEngines(parseEnv({}))).toEqual([]);
+    expect(sttEngines(parseEnv({ SARVAM_API_KEY: "s" }))).toEqual([]); // no model id → not configured
+    expect(sttEngines(parseEnv(sarvam)).map((e) => [e.name, e.modelId])).toEqual([["sarvam", "saaras:v4"]]);
+    expect(sttEngines(parseEnv({ ...sarvam, GEMINI_API_KEY: "g", GEMINI_MODEL_STT: "stt-model" })).map((e) => [e.name, e.modelId])).toEqual([
+      ["sarvam", "saaras:v4"],
+      ["gemini", "stt-model"],
+    ]);
+    expect(sttEngines(parseEnv({ GEMINI_API_KEY: "g", GEMINI_MODEL_STT: "stt-model" })).map((e) => e.name)).toEqual(["gemini"]);
+  });
+  it("TTS needs the key, a model id and a speaker; VOICE_REPLIES is off unless set to 1 or all", () => {
+    const tts = { SARVAM_API_KEY: "s", SARVAM_TTS_MODEL: "bulbul:v4-flash", SARVAM_TTS_SPEAKER: "en:simran_en_customer,ta:gokul_ta_narration" };
+    expect(ttsEngine(parseEnv(tts))).not.toBeNull();
+    expect(ttsEngine(parseEnv({ ...tts, SARVAM_TTS_SPEAKER: undefined }))).toBeNull();
+    expect(voiceRepliesMode(parseEnv(tts))).toBe("off");
+    expect(voiceRepliesMode(parseEnv({ ...tts, VOICE_REPLIES: "1" }))).toBe("voice");
+    expect(voiceRepliesMode(parseEnv({ ...tts, VOICE_REPLIES: "all" }))).toBe("all");
+    expect(voiceRepliesMode(parseEnv({ ...tts, VOICE_REPLIES: "0" }))).toBe("off");
+    expect(voiceRepliesMode(parseEnv({ VOICE_REPLIES: "1" }))).toBe("off"); // flag without TTS → text only
+  });
+  it("rejects malformed voice settings, naming only the variable", () => {
+    expect(() => parseEnv({ VOICE_REPLIES: "yes" })).toThrow(/VOICE_REPLIES/);
+    expect(() => parseEnv({ SARVAM_TTS_SPEAKER: "en:Simran Customer" })).toThrow(/SARVAM_TTS_SPEAKER/);
+    expect(() => parseEnv({ SARVAM_STT_MODEL: "saaras v4" })).toThrow(/SARVAM_STT_MODEL/);
+    try {
+      parseEnv({ ...sarvam, VOICE_REPLIES: "yes" });
+    } catch (e) {
+      expect(String(e)).not.toContain("sarvam-secret-value");
+    }
+  });
+  it("/api/status reports voice as booleans only", () => {
+    const s = integrationStatus(parseEnv({ ...sarvam, SARVAM_TTS_MODEL: "bulbul:v4-flash", SARVAM_TTS_SPEAKER: "simran_en_customer", VOICE_REPLIES: "1", GEMINI_API_KEY: "g", GEMINI_MODEL_STT: "m" }));
+    expect(s).toMatchObject({ stt: true, sttFallback: true, voiceReplies: true });
+    expect(JSON.stringify(s)).not.toContain("sarvam-secret-value");
+    expect(integrationStatus(parseEnv({}))).toMatchObject({ stt: false, sttFallback: false, voiceReplies: false });
+    expect(integrationStatus(parseEnv(sarvam))).toMatchObject({ stt: true, sttFallback: false });
   });
 });

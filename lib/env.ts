@@ -5,6 +5,7 @@
 // can only go UP (never a false "no warning signs").
 
 import { z } from "zod";
+import { parseSpeakerSpec } from "./voice/speakers";
 
 const optionalSecret = z
   .string()
@@ -12,6 +13,9 @@ const optionalSecret = z
   .min(1)
   .optional()
   .or(z.literal("").transform(() => undefined));
+
+/** Provider model ids from env (spec §4.1): letters, digits and : . _ / - only. */
+const modelId = optionalSecret.refine((v) => v === undefined || /^[A-Za-z0-9:._/-]{1,100}$/.test(v), "not a model id");
 
 const EnvSchema = z.object({
   GEMINI_API_KEY: optionalSecret,
@@ -21,6 +25,18 @@ const EnvSchema = z.object({
   GEMINI_MODEL_FALLBACK: optionalSecret,
   /** Model id for screenshots; falls back to GEMINI_MODEL_FAST. */
   GEMINI_MODEL_VISION: optionalSecret,
+  /** Model id for the voice-note fallback (Gemini audio, plan §A8), e.g. a transcribe model. */
+  GEMINI_MODEL_STT: modelId,
+  // Sarvam (§4.1 STT/TTS). Server-only key, sent as the api-subscription-key header.
+  SARVAM_API_KEY: optionalSecret,
+  /** Saaras model id for voice notes under 30 s (e.g. saaras:v4). STT is off without it. */
+  SARVAM_STT_MODEL: modelId,
+  /** Bulbul model id for voice replies (e.g. bulbul:v4-flash). */
+  SARVAM_TTS_MODEL: modelId,
+  /** One speaker id, or "en:<id>,hi:<id>,ta:<id>". A language without a speaker gets text only. */
+  SARVAM_TTS_SPEAKER: optionalSecret.refine((v) => v === undefined || parseSpeakerSpec(v) !== null, "one speaker id, or en:<id>,hi:<id>,ta:<id>"),
+  /** Voice replies: unset/0 off; 1 = reply in voice to voice notes (§7.3); all = every verdict (§13 beat 2). */
+  VOICE_REPLIES: z.enum(["0", "1", "all"]).optional().or(z.literal("").transform(() => undefined)),
   /** AES-256-GCM key for confirm-question tokens: at least 32 random bytes, base64. */
   CHECK_TOKEN_KEY: optionalSecret.refine((v) => v === undefined || Buffer.from(v, "base64").length >= 32, "must decode to >= 32 bytes"),
   /** U2 (§6.3a.4): required for the confirm question, no default. Unset → never ask. */
@@ -81,6 +97,9 @@ export function integrationStatus(env: Env = getEnv()) {
   return {
     llm: !!(env.GEMINI_API_KEY && env.GEMINI_MODEL_FAST),
     vision: !!(env.GEMINI_API_KEY && (env.GEMINI_MODEL_VISION ?? env.GEMINI_MODEL_FAST)),
+    stt: !!((env.SARVAM_API_KEY && env.SARVAM_STT_MODEL) || (env.GEMINI_API_KEY && env.GEMINI_MODEL_STT)),
+    sttFallback: !!(env.SARVAM_API_KEY && env.SARVAM_STT_MODEL && env.GEMINI_API_KEY && env.GEMINI_MODEL_STT),
+    voiceReplies: !!((env.VOICE_REPLIES === "1" || env.VOICE_REPLIES === "all") && env.SARVAM_API_KEY && env.SARVAM_TTS_MODEL && env.SARVAM_TTS_SPEAKER),
     confirmQuestion: !!(env.CHECK_TOKEN_KEY && env.OCR_CONFIRM_TIMEOUT_SECONDS),
     safeBrowsing: !!env.SAFE_BROWSING_API_KEY,
     registries: !!(env.SUPABASE_URL && supabaseServerKey(env)),

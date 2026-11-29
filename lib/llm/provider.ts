@@ -17,8 +17,10 @@ export interface LlmResponse {
 }
 
 export class LlmError extends Error {
-  constructor(public readonly code: string) {
+  readonly code: string;
+  constructor(code: string) {
     super(code);
+    this.code = code;
   }
 }
 
