@@ -8,7 +8,8 @@ import nextPlugin from "@next/eslint-plugin-next";
 import reactHooks from "eslint-plugin-react-hooks";
 
 export default defineConfig([
-  globalIgnores([".next/", "next-env.d.ts"]),
+  // .claude/ holds agent tooling (e.g. the vendored impeccable skill scripts), not application code.
+  globalIgnores([".next/", "next-env.d.ts", ".claude/"]),
   js.configs.recommended,
   tseslint.configs.recommended,
   nextPlugin.configs["core-web-vitals"],
