@@ -2,6 +2,7 @@
 // unit-tested with a plain Request. Validates input, rate-limits, runs the pipeline and returns a
 // redacted report. Never returns scores, weights or raw upstream errors.
 
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { LlmProvider } from "../llm/provider";
 import { MAX_IMAGE_BYTES, transcribeImage } from "../llm/vision";
@@ -14,7 +15,8 @@ import { MAX_TOKEN_CHARS, sealCheckToken } from "../security/checkToken";
 import { readStreamCapped } from "../security/readCapped";
 import { redact } from "../security/redact";
 import { resolveConfirmation } from "./confirmFlow";
-import { rateLimit } from "./rateLimit";
+import { memoryRateLimiter, type RateLimiter } from "./rateLimit";
+import type { CheckRecorder } from "./checkRecords";
 
 const MAX_BODY_BYTES = 64 * 1024;
 const LANGS = ["en", "hi", "ta"] as const;
@@ -37,6 +39,15 @@ export interface CheckOptions {
   visionProviders?: LlmProvider[];
   /** Confirm-question support (§6.3a.4). Absent → never ask; reply with the unconfirmed verdict. */
   confirm?: { key: Buffer; ttlSeconds: number };
+  /** Durable limiter (G1); defaults to the per-instance limiter. */
+  rateLimiter?: RateLimiter;
+  /** Stored check records (G2); absent → nothing is stored. */
+  recorder?: CheckRecorder;
+}
+
+/** Web checks have no user and no case; recording is bounded and never changes the reply. */
+async function recordWeb(opts: CheckOptions, result: AnalysisResult, text: string, started: number, channelMessageId?: string): Promise<void> {
+  await opts.recorder?.record(result, { channel: null, userKey: null, channelMessageId, inputType: "web", lang: result.language, rawText: text, latencyMs: Date.now() - started });
 }
 
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -173,6 +184,8 @@ async function handleImage(req: Request, deps: AnalyzeDeps, opts: CheckOptions, 
       confirmUnavailable = true;
     }
   }
+  // One record per screenshot: when a question is asked, the answer records the final verdict.
+  if (!confirm) await recordWeb(opts, result, vision.text, started);
   // What we read, shown back to the user (redacted): the honesty feature, never a verdict input.
   return verdictResponse(result, "image", lang.lang, started, {
     readText: redact(vision.text).slice(0, 1000),
@@ -186,7 +199,7 @@ export async function handleCheck(req: Request, deps: AnalyzeDeps, limitPerHour:
   const ct = (req.headers.get("content-type") ?? "").toLowerCase();
   const isImage = ct.startsWith("multipart/form-data");
   if (!isImage && !ct.includes("application/json")) return json({ error: "unsupported_media_type" }, 415);
-  const limited = rateLimit(clientKey(req), limitPerHour);
+  const limited = await (opts.rateLimiter ?? memoryRateLimiter)(clientKey(req), limitPerHour);
   if (!limited.allowed) return json({ error: "rate_limited" }, 429, { "retry-after": String(limited.retryAfterSec) });
   if (isImage) return handleImage(req, deps, opts, started);
 
@@ -202,6 +215,7 @@ export async function handleCheck(req: Request, deps: AnalyzeDeps, limitPerHour:
   if (!parsed.success) return json({ error: "invalid_request", issues: parsed.error.issues.map((i) => `${i.path.join(".")}:${i.message}`) }, 400);
   const result = await runAnalyze({ text: parsed.data.text, language: parsed.data.language }, deps);
   if (result instanceof Response) return result;
+  await recordWeb(opts, result, parsed.data.text, started);
   return verdictResponse(result, "text", parsed.data.language, started);
 }
 
@@ -210,7 +224,7 @@ export async function handleConfirm(req: Request, deps: AnalyzeDeps, limitPerHou
   const started = Date.now();
   if (!(req.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) return json({ error: "unsupported_media_type" }, 415);
   if (!opts.confirm) return json({ error: "confirm_unavailable" }, 503);
-  const limited = rateLimit(clientKey(req), limitPerHour);
+  const limited = await (opts.rateLimiter ?? memoryRateLimiter)(clientKey(req), limitPerHour);
   if (!limited.allowed) return json({ error: "rate_limited" }, 429, { "retry-after": String(limited.retryAfterSec) });
   const read = await readBodyCapped(req, MAX_BODY_BYTES);
   if (!read.ok) return json({ error: "payload_too_large" }, 413);
@@ -233,6 +247,9 @@ export async function handleConfirm(req: Request, deps: AnalyzeDeps, limitPerHou
   }
   if (!outcome.ok) return outcome.code === "TOKEN_EXPIRED" ? json({ error: "confirm_expired" }, 410) : json({ error: "confirm_invalid" }, 400);
   const result = outcome.result;
+  // The token is stateless and accepts repeat answers: one idempotency id per question, so record_check keeps one.
+  const answerId = `web:confirm:${createHash("sha256").update(parsed.data.token).digest("hex").slice(0, 32)}`;
+  await recordWeb(opts, result, outcome.text, started, answerId);
   console.log(JSON.stringify({ event: "confirm_answered", answer: parsed.data.answer, corrections: parsed.data.corrections?.length ?? 0 }));
   return verdictResponse(result, "confirm", outcome.lang, started, { readText: redact(outcome.text).slice(0, 1000), answered: parsed.data.answer });
 }

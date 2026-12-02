@@ -107,3 +107,12 @@ describe("guardian environment (Day 5)", () => {
     expect(JSON.stringify(s)).not.toContain(k32);
   });
 });
+
+describe("retention environment (G2, §11)", () => {
+  it("DATA_RETENTION_DAYS defaults to 30 and is bounded", () => {
+    expect(parseEnv({}).DATA_RETENTION_DAYS).toBe(30);
+    expect(parseEnv({ DATA_RETENTION_DAYS: "7" }).DATA_RETENTION_DAYS).toBe(7);
+    expect(() => parseEnv({ DATA_RETENTION_DAYS: "0" })).toThrow(/DATA_RETENTION_DAYS/);
+    expect(() => parseEnv({ DATA_RETENTION_DAYS: "abc" })).toThrow(/DATA_RETENTION_DAYS/);
+  });
+});

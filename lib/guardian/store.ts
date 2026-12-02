@@ -72,6 +72,8 @@ export interface NewAlert {
   sentAt: number | null;
   latencyMs: number | null;
   content: Record<string, unknown>;
+  /** G2: the stored case; when absent the row inherits its incident's case (re-alerts). */
+  caseId?: string;
 }
 
 export type AcceptResult = { ok: true; circleId: string; elderId: string; priority: number } | { ok: false; reason: "invalid" | "self" | "already" | "circle_full" };
@@ -238,6 +240,8 @@ export class RpcGuardianStore implements GuardianStore {
       p_sent_at: iso(a.sentAt),
       p_latency_ms: a.latencyMs,
       p_content: a.content,
+      // Only with a case: 0004's g_insert_alert has no p_case, so alerts still store before 0005 is applied.
+      ...(a.caseId ? { p_case: a.caseId } : {}),
     });
     if (typeof id !== "string") throw new GuardianStoreError("g_insert_alert");
     return id;
@@ -326,7 +330,9 @@ export class MemoryGuardianStore implements GuardianStore {
   async touchUser(u: UserUpsert) {
     this.guard("g_touch_user");
     const existing = this.byKey(u.channel, u.key);
-    if (!existing) return null;
+    // Circle participants only (0005): plain checkers' address, name and last-seen are never collected.
+    const participant = existing && ([...this.circles.values()].some((c) => c.elderId === existing.id) || this.members.some((m) => m.userId === existing.id));
+    if (!existing || !participant) return null;
     existing.addressEnc = u.addressEnc;
     if (u.name) existing.name = u.name;
     if (u.lang) existing.lang = u.lang;
@@ -433,7 +439,8 @@ export class MemoryGuardianStore implements GuardianStore {
     this.guard("g_insert_alert");
     if (this.alerts.some((x) => x.id === a.id || (a.providerMessageId && x.providerMessageId === a.providerMessageId))) throw new GuardianStoreError("g_insert_alert");
     const id = a.id;
-    this.alerts.push({ ...a, deliveredAt: null, actedAt: null, action: null, realertClaimedAt: null });
+    const caseId = a.caseId ?? this.alerts.find((x) => x.incidentId === a.incidentId && x.caseId)?.caseId;
+    this.alerts.push({ ...a, caseId, deliveredAt: null, actedAt: null, action: null, realertClaimedAt: null });
     return id;
   }
   async alertStatus(providerMessageId: string, status: string, at: number, errorCode?: number) {

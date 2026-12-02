@@ -22,6 +22,8 @@ import { tickResponse } from "../lib/server/guardianTick";
 import { resetTickClock, telegramReceive, whatsappReceive } from "../lib/server/webhooks";
 import voiceFixtures from "./fixtures/voice/voice_fixtures.json";
 import { deps, FakeProvider, memoryRegistry } from "./helpers";
+import type { AnalysisResult } from "../lib/pipeline/types";
+import type { CheckRecordContext, CheckRecorder } from "../lib/server/checkRecords";
 
 const AMMA = { bsuid: "IN.1000000001", phone: "919876500001", name: "Amma" };
 const PRIYA = { bsuid: "IN.2000000002", phone: "919876500002", name: "Priya" };
@@ -62,7 +64,7 @@ class FakeVision implements LlmProvider {
 type WaSent = { to?: string; recipient?: string; type: string; text?: { body: string }; interactive?: { body: { text: string }; action: { buttons: { reply: { id: string; title: string } }[] } }; template?: { name: string; language: { code: string }; components: { parameters: { text: string }[] }[] }; id: string };
 type TgSent = { chat_id: string; text: string; reply_markup?: { inline_keyboard: { text: string; callback_data: string }[][] } };
 
-function world(opts: { template?: boolean; waFail?: (body: Record<string, unknown>) => number | null } = {}) {
+function world(opts: { template?: boolean; waFail?: (body: Record<string, unknown>) => number | null; recorder?: CheckRecorder } = {}) {
   let offset = 0;
   const clock = () => Date.now() + offset;
   const wa: WaSent[] = [];
@@ -111,6 +113,7 @@ function world(opts: { template?: boolean; waFail?: (body: Record<string, unknow
     limitPerHour: 100,
     log: (e: Record<string, unknown>) => console.log(JSON.stringify(e)),
     guardian,
+    recorder: opts.recorder,
   };
   let m = 0;
   const waFrom = async (who: { bsuid: string; phone?: string; name: string }, message: Record<string, unknown>) => {
@@ -325,6 +328,55 @@ describe("§13 beat 4: emergency override", () => {
     await w.waFrom(AMMA, tap(BUTTON_IDS.tell));
     expect(w.store.alerts).toHaveLength(1);
     expect(w.text(w.lastTo(PRIYA))).toContain("URGENT");
+  });
+});
+
+describe("check records and alerts.case_id (G2)", () => {
+  function recorder(caseId: string | null, fail = false) {
+    const calls: { result: AnalysisResult; ctx: CheckRecordContext }[] = [];
+    const r: CheckRecorder = {
+      record: async (result, ctx) => {
+        calls.push({ result, ctx });
+        if (fail) return null;
+        return { checkId: `chk-${calls.length}`, caseId };
+      },
+      forget: async () => true,
+    };
+    return { r, calls };
+  }
+  it("every chat verdict is recorded once (hashed user, message id, input kind) and the alert carries the case id", async () => {
+    const rec = recorder("case-1");
+    const w = world({ recorder: rec.r });
+    await onboard(w, "ASK_ME_FIRST");
+    await w.waFrom(AMMA, { type: "text", text: { body: DIGITAL_ARREST } });
+    expect(rec.calls).toHaveLength(1);
+    expect(rec.calls[0].ctx).toMatchObject({ channel: "whatsapp", inputType: "text" });
+    expect(rec.calls[0].ctx.userKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(rec.calls[0].ctx.channelMessageId).toMatch(/^whatsapp:wamid\.in\d+$/);
+    expect(w.store.alerts).toHaveLength(1);
+    expect(w.store.alerts[0].caseId).toBe("case-1");
+  });
+  it("a [Tell Priya] alert and a re-alert keep the case id", async () => {
+    const rec = recorder("case-7");
+    const w = world({ recorder: rec.r });
+    await onboard(w, "ASK_ME_FIRST", true);
+    await w.waFrom(AMMA, tap(BTN.overrideOff));
+    await w.waFrom(AMMA, { type: "text", text: { body: DIGITAL_ARREST } });
+    await w.waFrom(AMMA, tap(BUTTON_IDS.tell));
+    expect(w.store.alerts.map((a) => a.caseId)).toEqual(["case-7"]);
+    w.advance(11 * 60_000);
+    await w.guardian.tick();
+    expect(w.store.alerts.length).toBeGreaterThan(1);
+    expect(w.store.alerts.every((a) => a.caseId === "case-7")).toBe(true);
+  });
+  it("a recorder failure changes nothing for Amma or Priya (no case id, same reply, alert still sent)", async () => {
+    const rec = recorder(null, true);
+    const w = world({ recorder: rec.r });
+    await onboard(w, "ASK_ME_FIRST");
+    await w.waFrom(AMMA, { type: "text", text: { body: DIGITAL_ARREST } });
+    expect(w.text(w.lastTo(AMMA)).startsWith("🚨")).toBe(true);
+    expect(w.store.alerts).toHaveLength(1);
+    expect(w.store.alerts[0].caseId ?? null).toBeNull();
   });
 });
 
@@ -657,5 +709,89 @@ describe("review fixes", () => {
     };
     await w.waFrom(PRIYA, tap(BTN.accept(code)));
     expect(logs.some((l) => l.includes('"event":"guardian_store_failed"') && l.includes('"op":"accept_notify"'))).toBe(true);
+  });
+});
+
+describe("re-alerts in each guardian's own language (G4)", () => {
+  it("the second guardian's first alert (at re-alert time) is in their language, not the primary's; the primary's reminder stays in theirs", async () => {
+    const w = world();
+    await onboard(w, "ALWAYS_HIGH", true);
+    const ravi = [...w.store.users.values()].find((u) => u.channel === "telegram");
+    expect(ravi).toBeTruthy();
+    ravi!.lang = "hi";
+    await w.waFrom(AMMA, { type: "text", text: { body: DIGITAL_ARREST } });
+    const tgBefore = w.tg.length;
+    w.advance(10 * 60_000);
+    expect((await w.guardian.tick()).realerts).toBe(2);
+    const toRavi = w.tg.slice(tgBefore).at(-1) as TgSent;
+    expect(toRavi.text).toMatch(/[ऀ-ॿ]/); // Devanagari
+    expect(toRavi.text).not.toContain("URGENT");
+    expect(w.text(w.lastTo(PRIYA))).toContain("Reminder");
+    const second = w.store.alerts.filter((a) => a.attempt === 2);
+    expect(second.map((a) => (a.content as { lang: string }).lang).sort()).toEqual(["en", "hi"]);
+  });
+});
+
+describe("stored alert seed is redacted (G4)", () => {
+  it("evidence quotes in the seed and in alerts.content never carry the OTP", async () => {
+    const { contentFromSeed, seedFromResult } = await import("../lib/guardian/alert");
+    const msg = "Your OTP is 482913, share it with the bank officer now to stop the block.";
+    const r = await analyze({ text: msg }, deps({ providers: [new FakeProvider({ tactics: [{ code: "OTP_OR_CREDENTIAL_REQUEST", quote: "Your OTP is 482913" }], scam_type: "kyc_block", risk: 80 })] }));
+    expect(JSON.stringify(r.evidence)).toContain("482913"); // the analysis itself keeps the quote
+    const seed = seedFromResult(r, "text", 1, msg, false);
+    expect(JSON.stringify(seed)).not.toContain("482913");
+    // contentFromSeed redacts on its own too (a seed restored from an older session)
+    expect(JSON.stringify(contentFromSeed({ ...seed, evidence: r.evidence }, "HIGH", "en", null, "en", ""))).not.toContain("482913");
+  });
+});
+
+describe("alert content stays under the alerts.content size limit (review finding 9)", () => {
+  it("drops the embedded seed when it would make the content too big; keeps it otherwise", async () => {
+    const { contentFromSeed, MAX_CONTENT_BYTES, seedFromResult } = await import("../lib/guardian/alert");
+    const r = await analyze({ text: "Share your OTP now or your account will be blocked." }, deps({ providers: [new FakeProvider({ tactics: [], scam_type: "kyc_block", risk: 70 })] }));
+    const small = seedFromResult(r, "text", 1, undefined, false);
+    expect(contentFromSeed(small, "HIGH", "en", null, "en", "").seed).toBeTruthy();
+    const big = { ...small, evidence: Array.from({ length: 200 }, () => small.evidence[0]) };
+    const c = contentFromSeed(big, "HIGH", "en", null, "en", "");
+    expect(c.seed).toBeUndefined();
+    expect(Buffer.byteLength(JSON.stringify(c))).toBeLessThan(MAX_CONTENT_BYTES);
+    expect(MAX_CONTENT_BYTES).toBeLessThan(32768); // the 0004 CHECK on alerts.content
+  });
+});
+
+describe("a malformed stored seed never blocks a re-alert (review extra)", () => {
+  it("falls back to the rendered content and logs a content-free event", async () => {
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((s: unknown) => void logs.push(String(s)));
+    try {
+      const w = world();
+      await onboard(w, "ALWAYS_HIGH", true);
+      const ravi = [...w.store.users.values()].find((u) => u.channel === "telegram");
+      ravi!.lang = "hi";
+      await w.waFrom(AMMA, { type: "text", text: { body: DIGITAL_ARREST } });
+      const first = w.store.alerts[0].content as Record<string, unknown>;
+      (first.seed as Record<string, unknown>).evidence = [{ code: "X" }]; // malformed (no params/source)
+      w.advance(10 * 60_000);
+      expect((await w.guardian.tick()).realerts).toBe(2);
+      expect(logs.some((l) => l.includes('"event":"realert_relabel_failed"'))).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("latency_ms is measured, not assumed (mutation 'latency')", () => {
+  it("latency_ms = sent_at − when the elder's message reached us", async () => {
+    const w = world();
+    await onboard(w);
+    const elderId = [...w.store.circles.values()][0].elderId;
+    const circle = await w.store.circleForElder(elderId);
+    const view = { elderId, circle: circle!, primaryName: circle!.guardians[0].name };
+    const receivedAt = w.clock() - 4321;
+    await w.guardian.raise(view, { action: "alert", level: "URGENT", scope: "all" }, { paid: { at: receivedAt, details: [] } }, "", receivedAt);
+    const rows = w.store.alerts.filter((a) => a.sentAt !== null);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) expect(r.latencyMs).toBe((r.sentAt as number) - receivedAt);
+    expect(rows[0].latencyMs).toBeGreaterThanOrEqual(4321);
   });
 });

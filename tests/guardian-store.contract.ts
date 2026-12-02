@@ -37,11 +37,16 @@ export function guardianStoreContract(name: string, make: () => Promise<Guardian
       ...o,
     });
 
-    it("users: ensure is idempotent; touch updates only existing users; find by key", async () => {
+    it("users: ensure is idempotent; touch updates only circle participants; find by key", async () => {
       expect(await s.ensureUser({ channel: "whatsapp", key: k("a"), addressEnc: "v1.elder2", now: T0 + MIN })).toBe(elder);
-      expect(await s.touchUser({ channel: "whatsapp", key: k("d"), addressEnc: "v1.x", now: T0 })).toBeNull(); // plain checkers get no row
+      expect(await s.touchUser({ channel: "whatsapp", key: k("d"), addressEnc: "v1.x", now: T0 })).toBeNull(); // no row at all
       expect(await s.findUser("whatsapp", k("d"))).toBeNull();
+      // A row but no circle yet (0005: plain checkers and not-yet-accepted guardians are not refreshed).
+      expect(await s.touchUser({ channel: "whatsapp", key: k("b"), addressEnc: "v1.priya2", now: T0 + 5 * MIN })).toBeNull();
+      await invite("9");
+      expect(await s.acceptInvite(H("9"), priya, T0 + 2 * MIN, 3)).toMatchObject({ ok: true });
       expect(await s.touchUser({ channel: "whatsapp", key: k("b"), addressEnc: "v1.priya2", now: T0 + 5 * MIN })).toBe(priya);
+      expect(await s.touchUser({ channel: "whatsapp", key: k("a"), addressEnc: "v1.elder3", now: T0 + 5 * MIN })).toBe(elder); // elder has a circle now
       expect(await s.findUser("telegram", k("c"))).toBe(ravi);
       expect(await s.findUser("whatsapp", k("c"))).toBeNull(); // channel is part of the identity
     });

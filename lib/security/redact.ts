@@ -58,3 +58,8 @@ export function redact(text: string): string {
       .replace(/((?:a\/c|acct|account|खाता|கணக்கு)[^0-9\n]{0,20})(\d{9,18})(?!\d)/gi, (_m, pre: string, n: string) => `${pre}[A/C ${mask(n)}]`)
   );
 }
+
+/** Evidence with its claim quote redacted: a quote can carry the sentence with the OTP (storage, alerts). */
+export function redactEvidence<T extends { claim?: { quote?: string } }>(evidence: T[]): T[] {
+  return evidence.map((e) => (e.claim?.quote ? { ...e, claim: { ...e.claim, quote: redact(e.claim.quote) } } : e));
+}

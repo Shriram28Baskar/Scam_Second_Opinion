@@ -1,4 +1,4 @@
-# Build status (2026-11-29, after Day 5)
+# Build status (2026-12-02, Days 1–5 verified live where keys allow; gaps G1–G4 closed)
 
 ## What works now
 
@@ -65,8 +65,20 @@
   - **Needs** `USER_ID_HMAC_KEY` + `ADDRESS_ENC_KEY`. It's durable only with Supabase + migration 0004
     (not applied). Templates also need Meta approval (`docs/guardian-templates.md`).
   - **Not yet tested on real phones.**
-- **Quality gate**: `npm run check` (typecheck, lint with zero warnings,
-  490 unit tests, 35 database tests on PGlite, production build) passes.
+- **Stored records (G2, migration 0005, NOT applied)**: every chat and web verdict can be stored redacted
+  (text, evidence quotes and LLM quotes all through `redact()`) with its VersionManifest and registry
+  snapshot links, threaded into cases by keyed-hash entity keys; alerts carry `case_id`; `purge_expired`
+  runs from the tick endpoint at most hourly (`DATA_RETENTION_DAYS`, default 30). Plain checkers keep only
+  an HMAC key and an explicitly chosen language, and the row is purged once nothing of theirs remains.
+- **Durable rate limiting (G1)** on `rate_limit_hit` with hashed keys; 800 ms timeout, then per-instance.
+- **WhatsApp documents and contact cards (G3)**: never downloaded; `.apk` names fire the sideload rule
+  (any script); other files keep coverage incomplete and say so; contact cards check their numbers only.
+- **Re-alerts in each guardian's own language (G4).**
+- **Web UI**: WCAG 2.2 AA basics measured in light and dark (contrast, non-text contrast, language of
+  parts, focus to the verdict, status announcements). No screen-reader pass yet.
+- **Quality gate**: `npm run check` (typecheck, lint with zero warnings, 543 unit tests, 51 database
+  tests on PGlite, production build) passes. `node scripts/mutation-check.mjs` breaks each safety rule
+  on purpose and expects tests to fail: **37/37 caught** (2026-12-02).
 
 ## Owner checklist (≈ 20 minutes, unlocks the strongest demo)
 
@@ -115,15 +127,19 @@
 
 ## Not done or not verified
 
-- No live Gemini, Safe Browsing, Sarvam or Telegram/WhatsApp call has succeeded (no keys yet).
-  Real endpoints were reached with fake keys only, to check the error paths.
+- Live and working (2026-12-02): Gemini text (`system_instruction`, `store:false` confirmed; fixture
+  `tests/fixtures/gemini-interaction.json`), Gemini vision + confirm flow, Sarvam STT/Bulbul TTS (V11:
+  "SEBI" misheard; hi/ta registration numbers spelled out in native script, G8 proposed), the Gemini STT
+  fallback, Safe Browsing. Not yet live: Supabase (blocked on go-ahead and region), WhatsApp/Telegram
+  webhooks (need a public URL), the alert template (not submitted).
+- Hosted Supabase project is in ap-southeast-2, not ap-south-1 (Mumbai) as planned: owner decision.
+- G5 callback verification (§7.4) not built: needs U15 `CALLBACK_TIMEOUT_SECONDS` and a sourced
+  `family_new_number.json` keyword list. G6 (`supabase/config.jsonc` for hosted) waits on the project decision.
 - A SEBI registration number (typed, read or heard) can't give SCAM until the SEBI entry in
   `data/registries/sources.json` is verified by a person (cap C8), so the §13 beat-2 SEBI proof
   also waits on that.
-- Day 1–4 are committed on `m0b-implementation` (last `301403d`), and nothing is pushed. Day 5 is
-  uncommitted, awaiting your review.
+- Days 1–5 and the verification fixes are committed (last `a81193c`); G1–G4, the UI fixes and the
+  review fixes are uncommitted, awaiting your review. Nothing is pushed.
 - Guardian loop: no real two-phone test yet, the template isn't submitted, and no re-alert scheduler is
   configured (the webhooks run due re-alerts opportunistically). Callback verification (§7.4, P1) is
   not built.
-- `supabase/config.jsonc` (from M0b, local Docker) still targets the local
-  stack. It needs revisiting for hosted Supabase.

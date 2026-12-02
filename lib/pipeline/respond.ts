@@ -37,6 +37,8 @@ export interface Report {
   /** Localised confirm-question texts (§6.3a.4); present only when a question is pending. */
   confirmPrompt?: { question: string; yes: string; no: string; skip: string; typeHint: string };
   readFromImageLabel: string;
+  /** Localised section labels for the web report (so a Hindi verdict isn't framed in English). */
+  labels: { more: string; proof: string; warningSigns: string; couldntCheck: string; conflicting: string };
   paidHelp: string;
   footer: string;
 }
@@ -101,6 +103,7 @@ export function buildReport(r: AnalysisResult, lang: Language = r.language): Rep
       ? { question: t(lang, "ui.confirmQuestion"), yes: t(lang, "ui.confirmYes"), no: t(lang, "ui.confirmNo"), skip: t(lang, "ui.confirmSkip"), typeHint: t(lang, "ui.confirmTypeHint") }
       : undefined,
     readFromImageLabel: t(lang, "ui.readFromImage"),
+    labels: { more: t(lang, "btn.more"), proof: t(lang, "ui.proof"), warningSigns: t(lang, "ui.warningSigns"), couldntCheck: t(lang, "ui.couldntCheck"), conflicting: t(lang, "ui.conflicting") },
     paidHelp: t(lang, "ui.paid"),
     footer: t(lang, "ui.footer"),
   };

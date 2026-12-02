@@ -6,11 +6,12 @@ import remoteFile from "../../../data/keywords/remote_access.json";
 import brandFile from "../../../data/registries/brand_domains.json";
 import { financeContext, isEstablished, type Claims } from "../claims";
 import { isGovernmentDomain, registrableDomain } from "../domain";
+import { APK_FILENAME } from "../extract";
 import { flatten, sentenceRule } from "../keywords";
 import type { CheckResult, InputValue } from "../types";
 import { curatedHashOk, makeEvidence, messageInput, result, ruleSource } from "./common";
 
-export const RULES_VERSION = "rules-1.0.0";
+export const RULES_VERSION = "rules-1.1.0"; // 1.1.0: APK filenames in any script and with () or [] (review finding 2)
 
 const OTP_HASH_OK = curatedHashOk("data/keywords/otp_request.json", otpFile);
 const REMOTE_HASH_OK = curatedHashOk("data/keywords/remote_access.json", remoteFile);
@@ -114,7 +115,7 @@ export function checkSideload(
   });
 
   const textInput = messageInput(origin);
-  const fileMatch = /\b[\w-]+\.apk\b/i.exec(text);
+  const fileMatch = APK_FILENAME.exec(text);
   const urlApk = urls.some((u) => /\.apk$/i.test(new URL(u.value).pathname));
   if (fileMatch && !urlApk) {
     out.push(result("sideload_app", RULES_VERSION, textInput, "MATCH", { valueSensitive: false, source, evidence: [evidenceFor(textInput, fileMatch[0], "apk")] }));

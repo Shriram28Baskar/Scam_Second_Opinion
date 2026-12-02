@@ -66,6 +66,9 @@ const Message = z
     audio: z.object({ id: z.string(), mime_type: z.string().optional(), voice: z.boolean().optional() }).passthrough().optional(),
     interactive: z.object({ type: z.string(), button_reply: z.object({ id: z.string(), title: z.string().optional() }).optional() }).passthrough().optional(),
     button: z.object({ payload: z.string().optional(), text: z.string().optional() }).passthrough().optional(),
+    document: z.object({ id: z.string().optional(), filename: z.string().optional(), mime_type: z.string().optional(), caption: z.string().optional() }).passthrough().optional(),
+    // Shared contact cards: only phone numbers are read (names, emails, addresses are ignored).
+    contacts: z.array(z.object({ phones: z.array(z.object({ phone: z.string().optional() }).passthrough()).optional() }).passthrough()).optional(),
     context: z.object({ forwarded: z.boolean().optional(), frequently_forwarded: z.boolean().optional(), id: z.string().max(256).optional() }).passthrough().optional(),
   })
   .passthrough();
@@ -108,6 +111,15 @@ export function cleanName(raw: string | undefined): string | undefined {
   return [...s].slice(0, 40).join("");
 }
 
+/** Sender-supplied text kept for analysis (filenames, captions): control characters removed, clipped. */
+function cleanText(raw: string | undefined, max: number): string | undefined {
+  if (!raw) return undefined;
+  const s = raw.normalize("NFKC").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
+  return s ? [...s].slice(0, max).join("") : undefined;
+}
+const MAX_CARDS = 5;
+const MAX_PHONES = 5;
+
 /** Parse a verified webhook body. Status updates and other fields are ignored (not errors). */
 export function parseWhatsAppWebhook(body: unknown): ParseResult {
   const parsed = Webhook.safeParse(body);
@@ -136,6 +148,9 @@ export function parseWhatsAppWebhook(body: unknown): ParseResult {
         else if (m.type === "audio" && m.audio) out.push({ ...common, kind: "audio", mediaId: m.audio.id, mimeType: m.audio.mime_type, voice: !!m.audio.voice });
         else if (m.type === "interactive" && m.interactive?.button_reply) out.push({ ...common, kind: "button", buttonId: m.interactive.button_reply.id });
         else if (m.type === "button" && m.button?.payload) out.push({ ...common, kind: "button", buttonId: m.button.payload.slice(0, 256), contextId: m.context?.id });
+        else if (m.type === "document" && m.document) out.push({ ...common, kind: "document", filename: cleanText(m.document.filename, 200), mimeType: cleanText(m.document.mime_type, 100), caption: cleanText(m.document.caption, 1000) });
+        else if (m.type === "contacts" && m.contacts)
+          out.push({ ...common, kind: "contacts", contacts: m.contacts.slice(0, MAX_CARDS).map((c) => ({ phones: (c.phones ?? []).map((p) => cleanText(p.phone, 32)).filter((p): p is string => !!p).slice(0, MAX_PHONES) })) });
         else out.push({ ...common, kind: "unsupported", providerType: m.type.slice(0, 32) });
       }
     }

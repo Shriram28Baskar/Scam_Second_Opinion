@@ -9,7 +9,7 @@ import { capAll, computeCoverage, findContradictions, markRequired, missingEvide
 import { fuse, FUSION_VERSION, type FusionOutput } from "./fuse";
 import { analyzeTactics, TACTICS_VERSION } from "./tactics";
 import { PROMPT_VERSION } from "./prompts";
-import { inputRef } from "./checks/common";
+import { inputRef, result } from "./checks/common";
 import { checkFakeGovDomain, checkOtpRequest, checkPhoneOrigin, checkRemoteAccess, checkSideload, checkUpiValidRule, RULES_VERSION } from "./checks/rules";
 import { checkLookalike, LOOKALIKE_VERSION } from "./checks/lookalike";
 import { checkRbiAlertList, checkSebiRegister, onceSnapshotStore, REGISTRY_VERSION, sebiClaimWithoutNumber, type RegistryStore } from "./checks/registry";
@@ -39,9 +39,15 @@ export interface AnalyzeInput {
   supplementText?: string;
   /** Reply-language preference; defaults to the detected language. */
   language?: Language;
+  /**
+   * The message came with an attachment whose content we did not read (e.g. a PDF). Adds a required
+   * `document_content` check that couldn't run, so coverage stays incomplete: never NO_SIGNS_FOUND (G3).
+   */
+  unreadAttachment?: boolean;
 }
 
 export const MAX_CORRECTIONS = 5;
+export const ATTACHMENT_CHECK_VERSION = "attachment-1.0.0";
 
 export interface AnalyzeDeps {
   providers: LlmProvider[];
@@ -177,6 +183,10 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
       return unresolvedShort.has(ref) && SHORTENER_SKIPPED.has(r.checkId) ? { ...withFrom, status: "SKIPPED" as const, errorCode: "SHORTENER_UNRESOLVED", evidence: [] } : withFrom;
     });
 
+  const unread: CheckResult[] = req.unreadAttachment
+    ? [result("document_content", ATTACHMENT_CHECK_VERSION, { kind: "document", value: "(attachment)", origin: "message_metadata", confirmation: "NOT_REQUIRED" }, "ERROR", { valueSensitive: false, errorCode: "CONTENT_NOT_READ" })]
+    : [];
+  shared.push(...unread);
   const rawFull = applyShortenerRule([...ruleChecks(text, inputs, urls, fullClaims, origin, at), ...shared, ...sebiFull, ...sebiNoNumber(fullClaims), ...rbiFull, tactic.result]);
   // FLOOR₀: all model content removed, model availability held (§6.5).
   const tacticNoContent: CheckResult = { ...tactic.result, evidence: [] };

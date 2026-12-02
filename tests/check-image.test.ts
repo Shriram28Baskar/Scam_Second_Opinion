@@ -110,3 +110,28 @@ describe("POST /api/check/confirm", () => {
     expect((await handleConfirm(confirmReq({ token: body.confirm.token, answer: "yes" }), deps(), 30, o)).status).toBe(410);
   });
 });
+
+describe("web screenshot checks are recorded once (review finding 10)", () => {
+  const recording = () => {
+    const seen: { messageId?: string }[] = [];
+    const recorder = { record: async (_r: unknown, c: { channelMessageId?: string }) => (seen.push({ messageId: c.channelMessageId }), null), forget: async () => true };
+    return { seen, recorder: recorder as unknown as NonNullable<CheckOptions["recorder"]> };
+  };
+  it("a screenshot that asks a question is recorded at the answer, and repeat answers carry one idempotency id", async () => {
+    const { seen, recorder } = recording();
+    const o = { ...opts(`Download our trading app ${APK}`), recorder };
+    const body = await (await handleCheck(upload(PNG), deps(), 30, o)).json();
+    expect(body.confirm).toBeTruthy();
+    expect(seen).toEqual([]); // not yet: the answer will record it
+    await handleConfirm(confirmReq({ token: body.confirm.token, answer: "yes" }), deps(), 30, o);
+    await handleConfirm(confirmReq({ token: body.confirm.token, answer: "skip" }), deps(), 30, o);
+    expect(seen).toHaveLength(2);
+    expect(seen[0].messageId).toMatch(/^web:confirm:[0-9a-f]{32}$/);
+    expect(seen[1].messageId).toBe(seen[0].messageId); // record_check keeps the first
+  });
+  it("a screenshot with no question is recorded straight away", async () => {
+    const { seen, recorder } = recording();
+    await handleCheck(upload(PNG), deps(), 30, { ...opts("Share the OTP to unblock your account"), recorder });
+    expect(seen).toHaveLength(1);
+  });
+});

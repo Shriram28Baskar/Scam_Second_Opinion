@@ -21,6 +21,7 @@ function report(over: Partial<Report> = {}): Report {
     conflicting: [],
     pendingConfirmation: [],
     readFromImageLabel: "",
+    labels: { more: "Tell me more", proof: "Proof", warningSigns: "Warning signs", couldntCheck: "Couldn't check", conflicting: "Conflicting signals" },
     paidHelp: "",
     footer: "",
     ...over,

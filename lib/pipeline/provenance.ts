@@ -94,7 +94,7 @@ export function capAll(results: CheckResult[]): CheckResult[] {
 
 // ---- Required checks (§6.3a.5) ----
 
-const ALWAYS_REQUIRED = new Set(["otp_request", "remote_access_request", "tactic_analysis", "sebi_register", "rbi_alert_list", "fake_gov_domain", "callback_verification"]);
+const ALWAYS_REQUIRED = new Set(["otp_request", "remote_access_request", "tactic_analysis", "sebi_register", "rbi_alert_list", "fake_gov_domain", "callback_verification", "document_content"]);
 const REQUIRED_FOR_URL = new Set(["lookalike_domain", "safe_browsing", "sideload_app"]);
 
 export function isRequired(r: CheckResult): boolean {

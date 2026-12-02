@@ -5,7 +5,7 @@ import { analyze } from "../lib/pipeline";
 import { clearRdapCache } from "../lib/pipeline/checks/network";
 import { clearTacticCache } from "../lib/pipeline/tactics";
 import { buildReport } from "../lib/pipeline/respond";
-import { deps, fakeFetch, fakeHop, memoryRegistry } from "./helpers";
+import { deps, FakeProvider, fakeFetch, fakeHop, memoryRegistry } from "./helpers";
 
 beforeEach(() => {
   clearRdapCache();
@@ -277,5 +277,18 @@ describe("FLOOR₀", () => {
       deps({ llm: { tactics: [{ code: "GUARANTEED_RETURNS", quote: "Guaranteed 40% returns every month" }], scam_type: "stock_tip_group", risk: 90 } }),
     );
     expect(VERDICT(r.floor.verdict)).toBeGreaterThanOrEqual(VERDICT(r.floor0.verdict));
+  });
+});
+
+describe("report section labels follow the reply language (web UI, WCAG 3.1.2)", () => {
+  it("labels come from the dictionary for every language, never hardcoded English", async () => {
+    const { DICTIONARIES } = await import("../lib/i18n");
+    const r = await analyze({ text: "Share your OTP now or your account will be blocked." }, deps({ providers: [new FakeProvider({ tactics: [], scam_type: "kyc_block", risk: 70 })] }));
+    for (const lang of ["en", "hi", "ta"] as const) {
+      const rep = buildReport(r, lang);
+      expect(rep.language).toBe(lang);
+      const d = DICTIONARIES[lang] as Record<string, string>;
+      expect(rep.labels).toEqual({ more: d["btn.more"], proof: d["ui.proof"], warningSigns: d["ui.warningSigns"], couldntCheck: d["ui.couldntCheck"], conflicting: d["ui.conflicting"] });
+    }
   });
 });

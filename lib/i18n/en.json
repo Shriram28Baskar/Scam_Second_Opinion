@@ -250,5 +250,8 @@
   "paid.ackReminder": "After the 1930 call, file the complaint on https://cybercrime.gov.in using the acknowledgement number they give you.",
   "paid.done": "That's everything. I'm here if they contact you again: forward me anything they send.",
   "paid.told": "Call 1930 right now.",
-  "paid.alreadyTold": "I've already told {guardian}."
+  "paid.alreadyTold": "I've already told {guardian}.",
+  "missing.document_content": "I couldn't open the attached file, so I haven't read what it says.",
+  "chat.documentNotRead": "I couldn't open the attached file, so I checked only its name and any message sent with it. Don't install or open anything from it, and don't follow its instructions, until you've checked with someone you trust.",
+  "chat.contactNoPhone": "That contact card has no phone number for me to check. Please send the number as text."
 }

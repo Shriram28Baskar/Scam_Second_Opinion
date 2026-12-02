@@ -23,6 +23,9 @@ import { parseTemplateLangs } from "../env";
 import { decodeKey } from "../guardian/crypto";
 import { GuardianService, type Messenger } from "../guardian/service";
 import { MemoryGuardianStore, RpcGuardianStore, type GuardianStore } from "../guardian/store";
+import { createDurableRateLimiter, memoryRateLimiter, type RateLimiter, type RpcFn } from "./rateLimit";
+import { createCheckRecorder, type CheckRecorder } from "./checkRecords";
+import { createRetention, type RetentionRun } from "./retention";
 
 export { sttEngines, ttsEngine, voiceRepliesMode };
 
@@ -42,12 +45,66 @@ export function visionProviders(env: Env): LlmProvider[] {
   return ids.map((id) => new GeminiProvider(env.GEMINI_API_KEY as string, id));
 }
 
+/** PostgREST RPC on the server's Supabase client, or null without Supabase. */
+function supabaseRpc(env: Env): RpcFn | null {
+  const key = supabaseServerKey(env);
+  if (!env.SUPABASE_URL || !key) return null;
+  const db = createServerSupabase(env.SUPABASE_URL, key);
+  return async (fn, args) => {
+    const { data, error } = await db.rpc(fn, args);
+    return { data, error };
+  };
+}
+
+let recorderSingleton: CheckRecorder | null | undefined;
+/** G2: redacted check records (migration 0005). Needs Supabase and USER_ID_HMAC_KEY (case keys are keyed hashes). */
+export function checkRecorder(env: Env): CheckRecorder | null {
+  if (recorderSingleton !== undefined) return recorderSingleton;
+  const rpc = supabaseRpc(env);
+  const hmacKey = decodeKey(env.USER_ID_HMAC_KEY);
+  recorderSingleton = rpc && hmacKey ? createCheckRecorder(rpc, hmacKey, env.DATA_RETENTION_DAYS, { log: (e) => console.log(JSON.stringify(e)) }) : null;
+  return recorderSingleton;
+}
+
+let retentionSingleton: RetentionRun | null | undefined;
+/** G2: the §11 retention job, run from the tick endpoint at most hourly. Needs Supabase. */
+export function retentionJob(env: Env): RetentionRun | null {
+  if (retentionSingleton !== undefined) return retentionSingleton;
+  const rpc = supabaseRpc(env);
+  retentionSingleton = rpc ? createRetention(rpc, env.DATA_RETENTION_DAYS, { log: (e) => console.log(JSON.stringify(e)) }) : null;
+  return retentionSingleton;
+}
+
+let rateLimiterSingleton: RateLimiter | undefined;
+/**
+ * G1: Postgres-backed limiter (rate_limit_hit, migration 0001) when Supabase and USER_ID_HMAC_KEY are set,
+ * so the budget holds across serverless instances; otherwise (or on any store error) per-instance memory.
+ */
+export function rateLimiter(env: Env): RateLimiter {
+  if (rateLimiterSingleton) return rateLimiterSingleton;
+  const key = supabaseServerKey(env);
+  const hmacKey = decodeKey(env.USER_ID_HMAC_KEY);
+  if (!env.SUPABASE_URL || !key || !hmacKey) return (rateLimiterSingleton = memoryRateLimiter);
+  const db = createServerSupabase(env.SUPABASE_URL, key);
+  rateLimiterSingleton = createDurableRateLimiter(
+    async (fn, args) => {
+      const { data, error } = await db.rpc(fn, args);
+      return { data, error };
+    },
+    hmacKey,
+    { log: (e) => console.log(JSON.stringify(e)) },
+  );
+  return rateLimiterSingleton;
+}
+
 /** Screenshot + confirm-question options. Confirm needs BOTH the token key and the U2 timeout. */
 export function checkOptions(env: Env): CheckOptions {
   const key = env.CHECK_TOKEN_KEY ? decodeTokenKey(env.CHECK_TOKEN_KEY) : null;
   return {
     visionProviders: visionProviders(env),
     confirm: key && env.OCR_CONFIRM_TIMEOUT_SECONDS ? { key, ttlSeconds: env.OCR_CONFIRM_TIMEOUT_SECONDS } : undefined,
+    rateLimiter: rateLimiter(env),
+    recorder: checkRecorder(env) ?? undefined,
   };
 }
 
@@ -131,6 +188,8 @@ function coreDeps(env: Env): Omit<CoreDeps, "fetchMedia"> | null {
     voiceReplies: voiceRepliesMode(env),
     confirm: opts.confirm,
     limitPerHour: env.CHANNEL_RATE_LIMIT_PER_HOUR,
+    rateLimiter: rateLimiter(env),
+    recorder: checkRecorder(env) ?? undefined,
     log: (e) => console.log(JSON.stringify(e)),
     guardian: guardianService(env) ?? undefined,
   };

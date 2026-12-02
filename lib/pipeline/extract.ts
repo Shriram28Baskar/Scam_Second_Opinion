@@ -6,6 +6,13 @@ import { domainToASCII } from "node:url";
 import { isValidHostname } from "./domain";
 import type { ClaimOrigin, InputValue } from "./types";
 
+/**
+ * An Android app filename in text: any run of letters (any script, with combining marks), digits,
+ * "_", "-", "()" or "[]" before ".apk" (so "SBI KYC (1).apk" and "बैंक.apk" count), not followed by
+ * a letter or digit. Shared by the extractor, the sideload rule and the chat core (one definition).
+ */
+export const APK_FILENAME = /[\p{L}\p{M}\p{N}_\-()[\]]+\.apk(?![\p{L}\p{M}\p{N}_])/iu;
+
 export const EXTRACTOR_VERSION = "extract-1.0.0";
 
 const TRACKING_PARAMS = /^(utm_[a-z]+|fbclid|gclid|igshid|mc_eid|mc_cid|ref_src)$/i;
@@ -174,6 +181,6 @@ export function extractEntities(text: string, origin: ClaimOrigin = "message_tex
   extractPhones(text, origin, inputs);
   extractSebi(text, origin, inputs);
   const apkMentioned =
-    inputs.some((i) => i.kind === "url" && /\.apk$/i.test(new URL(i.value).pathname)) || /\b[\w-]+\.apk\b/i.test(text);
+    inputs.some((i) => i.kind === "url" && /\.apk$/i.test(new URL(i.value).pathname)) || APK_FILENAME.test(text);
   return { inputs, amounts: extractAmounts(text), apkMentioned, extractorVersion: EXTRACTOR_VERSION };
 }

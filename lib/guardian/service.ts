@@ -27,7 +27,7 @@ import { randomUUID } from "node:crypto";
 import type { ChannelId, Incoming, Outgoing } from "../channels/types";
 import { t } from "../i18n";
 import type { Language } from "../pipeline/types";
-import { asContent, contentFromSeed, elderLabel, paidContent, renderAlert, templateParams, type AlertContent, type AlertSeed } from "./alert";
+import { asContent, contentFromSeed, elderLabel, inLanguage, paidContent, renderAlert, templateParams, type AlertContent, type AlertSeed } from "./alert";
 import { canonicalInviteCode, hashInviteCode, newInviteCode, normalisePhone, openAddress, openPhone, phoneFromWaId, sealAddress, sealPhone, type Address } from "./crypto";
 import { decide, type Decision, type Trigger } from "./policy";
 import type { AlertLevel, AlertPolicy, Circle, GuardianRef, GuardianStore } from "./store";
@@ -378,13 +378,14 @@ export class GuardianService {
    * receivedAt = when the elder's message reached us: latency_ms = sent − received (§7.2 metric).
    * Returns how many guardians got it; 0 means the elder must be told we couldn't reach anyone.
    */
-  async raise(view: CircleView, d: Extract<Decision, { action: "alert" }>, source: { seed: AlertSeed } | { paid: { at: number; details: string[]; lang?: Language } }, told: string, receivedAt: number): Promise<number> {
+  async raise(view: CircleView, d: Extract<Decision, { action: "alert" }>, source: { seed: AlertSeed } | { paid: { at: number; details: string[]; lang?: Language; caseId?: string } }, told: string, receivedAt: number): Promise<number> {
     const c = view.circle;
     const incidentId = randomUUID();
+    const caseId = "seed" in source ? source.seed.caseId : source.paid.caseId;
     const send = (g: GuardianRef) => {
       // The elder's language is the language of what they sent (users.lang can lag behind it).
       const content = "seed" in source ? contentFromSeed(source.seed, d.level, g.lang, c.elderName, source.seed.language, told) : paidContent(g.lang, c.elderName, source.paid.lang ?? c.elderLang, source.paid.at, told, source.paid.details);
-      return this.deliverAlert(view, g, content, { incidentId, level: d.level, attempt: 1, receivedAt });
+      return this.deliverAlert(view, g, content, { incidentId, level: d.level, attempt: 1, receivedAt, caseId });
     };
     if (d.scope === "all") return (await Promise.all(c.guardians.map(send))).filter(Boolean).length;
     // Primary first; if they can't be reached, the next guardian right away (not 10 minutes later).
@@ -396,7 +397,7 @@ export class GuardianService {
   }
 
   /** One guardian, one attempt: choose free-form or template, send, record. Never throws. */
-  private async deliverAlert(view: CircleView, g: GuardianRef, content: AlertContent, o: { incidentId: string; level: AlertLevel; attempt: number; receivedAt: number | null }): Promise<boolean> {
+  private async deliverAlert(view: CircleView, g: GuardianRef, content: AlertContent, o: { incidentId: string; level: AlertLevel; attempt: number; receivedAt: number | null; caseId?: string }): Promise<boolean> {
     const id = randomUUID();
     const to = openAddress(g.addressEnc, this.cfg.addressKey);
     const phone = openPhone(view.circle.callbackPhoneEnc, this.cfg.addressKey);
@@ -411,7 +412,7 @@ export class GuardianService {
     const sentAt = result.ok ? this.now() : null;
     const latencyMs = sentAt !== null && o.receivedAt !== null ? sentAt - o.receivedAt : null;
     try {
-      await this.cfg.store.insertAlert({ id, incidentId: o.incidentId, circleId: view.circle.circleId, guardianId: g.userId, level: o.level, attempt: o.attempt, channel: g.channel, mode, providerMessageId: result.messageId, errorCode: result.ok ? undefined : (result.errorCode ?? result.status), sentAt, latencyMs, content: content as unknown as Record<string, unknown> });
+      await this.cfg.store.insertAlert({ id, incidentId: o.incidentId, circleId: view.circle.circleId, guardianId: g.userId, level: o.level, attempt: o.attempt, channel: g.channel, mode, providerMessageId: result.messageId, errorCode: result.ok ? undefined : (result.errorCode ?? result.status), sentAt, latencyMs, content: content as unknown as Record<string, unknown>, caseId: o.caseId });
     } catch {
       this.log({ event: "guardian_store_failed", op: "insert_alert" }); // the alert itself may have gone out
     }
@@ -560,8 +561,15 @@ export class GuardianService {
       const next = circle.guardians.find((g) => !already.has(g.userId));
       const targets = [...circle.guardians.filter((g) => already.has(g.userId)), ...(next ? [next] : [])];
       for (const g of targets) {
-        // Stored content is already rendered (in the first guardian's language); it is resent as is.
-        const fresh = already.has(g.userId) ? { ...content, reminder: true } : content;
+        // Stored content was rendered in the first guardian's language; each guardian gets their own (G4).
+        let own = content;
+        try {
+          own = inLanguage(content, g.lang);
+        } catch (e) {
+          // A malformed stored seed: resend as rendered rather than lose this guardian's re-alert.
+          this.log({ event: "realert_relabel_failed", error: e instanceof Error ? e.name : "unknown" });
+        }
+        const fresh = already.has(g.userId) ? { ...own, reminder: true } : own;
         if (await this.deliverAlert(view, g, fresh, { incidentId: inc.incidentId, level: inc.level, attempt: 2, receivedAt: null })) n++;
       }
       this.log({ event: "realert", guardians: targets.length, second_guardian: !!next, ms_since_first: this.now() - inc.firstSentAt });

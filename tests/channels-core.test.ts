@@ -108,6 +108,18 @@ describe("verdicts over chat (§7.3)", () => {
     await handleIncoming(text("Share the OTP"), d);
     expect((await handleIncoming(text("Share the OTP again"), d))[0].text).toContain("a lot of messages");
   });
+  it("uses the injected (durable) limiter for analysis and join attempts, keyed per user (G1)", async () => {
+    const keys: string[] = [];
+    const { d } = setup({
+      rateLimiter: async (key) => {
+        keys.push(key);
+        return { allowed: false, retryAfterSec: 60 };
+      },
+    });
+    expect((await handleIncoming(text("Share the OTP"), d))[0].text).toContain("a lot of messages");
+    expect((await handleIncoming(text("JOIN ABCDEFGH"), d))[0].text).toBeTruthy();
+    expect(keys[0]).toMatch(/^chat:/);
+  });
 });
 
 describe("screenshot confirm question over chat (§6.3a.4)", () => {

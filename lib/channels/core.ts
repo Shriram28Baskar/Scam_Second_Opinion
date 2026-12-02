@@ -20,6 +20,7 @@ import { t } from "../i18n";
 import type { LlmProvider } from "../llm/provider";
 import { transcribeImage } from "../llm/vision";
 import { analyze, type AnalyzeDeps } from "../pipeline";
+import { APK_FILENAME } from "../pipeline/extract";
 import { inputRef } from "../pipeline/checks/common";
 import { extractEntities } from "../pipeline/extract";
 import { detectLanguage } from "../pipeline/normalize";
@@ -28,7 +29,8 @@ import type { AnalysisResult, Language } from "../pipeline/types";
 import { sealCheckToken } from "../security/checkToken";
 import { redact } from "../security/redact";
 import { resolveConfirmation, type ConfirmAnswer } from "../server/confirmFlow";
-import { rateLimit } from "../server/rateLimit";
+import { memoryRateLimiter, type RateLimiter } from "../server/rateLimit";
+import type { CheckRecorder } from "../server/checkRecords";
 import type { SttOptions, SttOutcome } from "../voice/stt";
 import { voiceScript, type TtsOutcome } from "../voice/tts";
 import { BUTTON_IDS, type Button, type ChannelId, type ChannelStore, type ChatSession, type Incoming, type Outgoing } from "./types";
@@ -49,6 +51,10 @@ export interface CoreDeps {
   voiceReplies?: "off" | "voice" | "all";
   confirm?: { key: Buffer; ttlSeconds: number };
   limitPerHour: number;
+  /** Durable limiter (G1); defaults to the per-instance limiter. */
+  rateLimiter?: RateLimiter;
+  /** Stored check records (G2); absent → nothing is stored. */
+  recorder?: CheckRecorder;
   log?: (event: Record<string, unknown>) => void;
   /** Guardian loop (lib/guardian/service.ts). Absent → guardian commands say "not available yet". */
   guardian?: GuardianService;
@@ -218,7 +224,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
     const join = msg.text.trim().match(JOIN_RE);
     if (join && !cmd) {
       if (!g) return [{ text: t(lang, "chat.notYet") }];
-      if (!rateLimit(`join:${key}`, JOIN_ATTEMPTS_PER_HOUR).allowed) return [{ text: t(lang, "chat.rateLimited") }];
+      if (!(await (d.rateLimiter ?? memoryRateLimiter)(`join:${key}`, JOIN_ATTEMPTS_PER_HOUR)).allowed) return [{ text: t(lang, "chat.rateLimited") }];
       return g.joinPrompt(who, join[1]);
     }
     if (cmd === "help" || cmd === "greetings") return [{ text: t(lang, "chat.help") }];
@@ -232,6 +238,8 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
       try {
         await d.store.deleteSession(key);
         if (g) await g.deleteUser(msg.channel, key); // §11: the user, circle membership and alerts
+        // Stored checks and cases (G2), also when the guardian service is off (it needs ADDRESS_ENC_KEY).
+        if (d.recorder) await d.recorder.forget(msg.channel, key);
       } catch {
         log({ event: "data_delete_failed", channel: msg.channel });
         return [{ text: t(lang, "chat.error") }]; // never claim a deletion that did not happen
@@ -242,7 +250,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
     if (cmd === "guardian") return g ? g.menu(who) : [{ text: t(lang, "chat.notYet") }];
     if (cmd === "add_guardian") return g ? g.startInvite(who) : [{ text: t(lang, "chat.notYet") }];
     if (cmd === "stop_alerts") return g ? g.stopAlerts(who) : [{ text: t(lang, "chat.notYet") }];
-    if (!limited()) return [{ text: t(lang, "chat.rateLimited") }];
+    if (!(await limited())) return [{ text: t(lang, "chat.rateLimited") }];
     try {
       const result = await analyze({ text: msg.text, language: session?.lang }, d.analyze);
       return finish(result, session?.lang ?? result.language, { pendingToken: undefined, awaitingCorrection: undefined, paid: undefined, awaitingPhone: undefined }, false, "text", msg.text);
@@ -254,7 +262,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
 
   // ---- Screenshot ----
   if (msg.kind === "image") {
-    if (!limited()) return [{ text: t(lang, "chat.rateLimited") }];
+    if (!(await limited())) return [{ text: t(lang, "chat.rateLimited") }];
     if (d.vision.length === 0) return [{ text: t(lang, "chat.imageUnavailable") }];
     const media = await d.fetchMedia(msg).catch((e: unknown) => {
       log({ event: "media_fetch_failed", channel: msg.channel, error: e instanceof Error ? e.name : "unknown" });
@@ -274,7 +282,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
 
   // ---- Voice note (plan Day 4): transcribed, then checked exactly like a screenshot (origin stt) ----
   if (msg.kind === "audio") {
-    if (!limited()) return [{ text: t(lang, "chat.rateLimited") }];
+    if (!(await limited())) return [{ text: t(lang, "chat.rateLimited") }];
     if (!d.stt) return [{ text: t(lang, "chat.voiceUnavailable") }];
     const media = await d.fetchMedia(msg).catch((e: unknown) => {
       log({ event: "media_fetch_failed", channel: msg.channel, error: e instanceof Error ? e.name : "unknown" });
@@ -297,6 +305,40 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
     log({ event: "voice_transcribed", provider: stt.provider, fellBack: stt.fellBack, durationSeconds: stt.durationSeconds === null ? null : Math.round(stt.durationSeconds * 10) / 10 });
     return checkModelRead(stt.text, "stt", undefined);
   }
+  // ---- Document (§5, G3): never downloaded. An .apk filename is checked by the sideload rule; any
+  // other file's content is unread, so coverage stays incomplete (never "no warning signs").
+  if (msg.kind === "document") {
+    if (!(await limited())) return [{ text: t(lang, "chat.rateLimited") }];
+    const name = msg.filename ?? "";
+    // The rule's own definition: a name it can't read as an app file is treated as unread, never a pass.
+    const isApk = /\.apk$/i.test(name) && APK_FILENAME.test(name);
+    const text = `Attached file: ${name || "(no name)"}`;
+    try {
+      const result = await analyze({ text, supplementText: msg.caption, unreadAttachment: !isApk, language: session?.lang }, d.analyze);
+      const out = await finish(result, session?.lang ?? result.language, { pendingToken: undefined, awaitingCorrection: undefined, paid: undefined, awaitingPhone: undefined }, false, "text", [text, msg.caption].filter(Boolean).join("\n"), "document");
+      if (isApk || !out.length) return out;
+      const replyLang = session?.lang ?? result.language;
+      return [{ ...out[0], text: `${t(replyLang, "chat.documentNotRead")}\n\n${out[0].text}` }, ...out.slice(1)];
+    } catch {
+      log({ event: "check_failed", channel: msg.channel });
+      return [{ text: t(lang, "chat.error") }];
+    }
+  }
+
+  // ---- Contact card (§5, G3): check the shared numbers.
+  if (msg.kind === "contacts") {
+    const phones = [...new Set(msg.contacts.flatMap((c) => c.phones))];
+    if (!phones.length) return [{ text: t(lang, "chat.contactNoPhone") }];
+    if (!(await limited())) return [{ text: t(lang, "chat.rateLimited") }];
+    const text = `Shared contact: ${phones.join(", ")}`;
+    try {
+      const result = await analyze({ text, language: session?.lang }, d.analyze);
+      return finish(result, session?.lang ?? result.language, { pendingToken: undefined, awaitingCorrection: undefined, paid: undefined, awaitingPhone: undefined }, false, "text", text, "contacts");
+    } catch {
+      log({ event: "check_failed", channel: msg.channel });
+      return [{ text: t(lang, "chat.error") }];
+    }
+  }
   return [{ text: t(lang, "chat.unsupported") }];
 
   // ---- helpers (closures over msg/session/key) ----
@@ -307,8 +349,8 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
     return !extractEntities(text.slice(0, MAX_ANSWER_CHARS)).inputs.some((i) => i.kind === "url" || i.kind === "phone" || i.kind === "upi" || i.kind === "sebi_reg_no");
   }
 
-  function limited(): boolean {
-    return rateLimit(`chat:${key}`, d.limitPerHour).allowed;
+  async function limited(): Promise<boolean> {
+    return (await (d.rateLimiter ?? memoryRateLimiter)(`chat:${key}`, d.limitPerHour)).allowed;
   }
 
   /** Text a model read from a screenshot (ocr) or voice note (stt): check it, then ask or answer (§6.3a.4). */
@@ -357,12 +399,17 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
     return !!d.tts && (d.voiceReplies === "all" || (d.voiceReplies === "voice" && fromVoice));
   }
 
-  async function finish(result: AnalysisResult, replyLang: Language, patch: Partial<ChatSession>, fromVoice: boolean, inputKind: InputKind, rawText: string): Promise<Outgoing[]> {
+  async function finish(result: AnalysisResult, replyLang: Language, patch: Partial<ChatSession>, fromVoice: boolean, inputKind: InputKind, rawText: string, recordAs?: "document" | "contacts"): Promise<Outgoing[]> {
     const report = buildReport(result, replyLang);
     const more = renderMore(report, replyLang);
     const view = g ? await g.circleOf(who) : null;
     const decision = g ? g.decision(view, { kind: "verdict", verdict: result.verdict, emergency: result.emergency }) : ({ action: "none" } as const);
-    const seed = seedFromResult(result, inputKind, receivedAt, rawText, view?.circle.shareRawContent ?? false);
+    // G2: the redacted check record (bounded; null on any failure). Its case id rides on the seed, so
+    // this verdict's alerts, a later [Tell] tap and re-alerts all link to the case.
+    const rec = d.recorder
+      ? await d.recorder.record(result, { channel: msg.channel, userKey: key, channelMessageId: `${msg.channel}:${msg.messageId}`, inputType: recordAs ?? (inputKind === "image" || inputKind === "audio" ? inputKind : "text"), lang: replyLang, userLang: storeLang, rawText, latencyMs: Date.now() - receivedAt })
+      : null;
+    const seed: AlertSeed = { ...seedFromResult(result, inputKind, receivedAt, rawText, view?.circle.shareRawContent ?? false), ...(rec?.caseId ? { caseId: rec.caseId } : {}) };
     const guardianName = g ? g.guardianLabel(view, replyLang) : "";
     const hasGuardian = !!view && view.circle.guardians.length > 0;
     let extra: string | undefined;
@@ -393,7 +440,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
 
   async function answer(kind: ConfirmAnswer, corrections: string[] | undefined): Promise<Outgoing[]> {
     if (!session?.pendingToken || !d.confirm) return [{ text: t(lang, "chat.confirmExpired") }];
-    if (!limited()) return [{ text: t(lang, "chat.rateLimited") }];
+    if (!(await limited())) return [{ text: t(lang, "chat.rateLimited") }];
     const outcome = await resolveConfirmation(session.pendingToken, kind, corrections, d.analyze, d.confirm.key).catch((e: unknown) => {
       log({ event: "confirm_failed", channel: msg.channel, error: e instanceof Error ? e.name : "unknown" });
       return null;
@@ -422,7 +469,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
     const inv = id.match(/^inv:([ad]):([A-Z0-9]{8})$/);
     if (inv) {
       // Button ids are client-supplied: the same per-user budget as typed codes, so codes can't be guessed here.
-      if (!rateLimit(`join:${key}`, JOIN_ATTEMPTS_PER_HOUR).allowed) return [{ text: t(lang, "chat.rateLimited") }];
+      if (!(await (d.rateLimiter ?? memoryRateLimiter)(`join:${key}`, JOIN_ATTEMPTS_PER_HOUR)).allowed) return [{ text: t(lang, "chat.rateLimited") }];
       return inv[1] === "a" ? gs.accept(who, inv[2]) : gs.decline(who, inv[2]);
     }
     const pol = id.match(/^pol:(ALWAYS_HIGH|ASK_ME_FIRST|ONLY_EMERGENCY)$/);
@@ -449,7 +496,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
       const view = await gs.circleOf(who);
       if (!view || view.circle.guardians.length === 0) return gs.startInvite(who);
       later("paid_alert", async () => {
-        const reached = await gs.raise(view, { action: "alert", level: "URGENT", scope: "all" }, { paid: { at: receivedAt, details: [], lang } }, t(lang, "paid.told"), receivedAt);
+        const reached = await gs.raise(view, { action: "alert", level: "URGENT", scope: "all" }, { paid: { at: receivedAt, details: [], lang, caseId: session?.seed?.caseId } }, t(lang, "paid.told"), receivedAt);
         if (reached === 0) await gs.elderCouldNotReach(who, view);
       });
       await saveSession(d, key, session, { paidAsk: undefined, paidPagedAt: receivedAt });
@@ -495,7 +542,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
         patch.paidPagedAt = receivedAt;
         extra = "\n\n" + t(lang, "paid.telling", { guardian: g.guardianLabel(view, lang) });
         later("paid_alert", async () => {
-          const reached = await g.raise(view, dec, { paid: { at: receivedAt, details: [], lang } }, t(lang, "paid.told"), receivedAt);
+          const reached = await g.raise(view, dec, { paid: { at: receivedAt, details: [], lang, caseId: session?.seed?.caseId } }, t(lang, "paid.told"), receivedAt);
           if (reached === 0) await g.elderCouldNotReach(who, view);
         });
       }

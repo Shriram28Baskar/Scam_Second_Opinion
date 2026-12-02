@@ -12,7 +12,7 @@
 import { t } from "../i18n";
 import { buildReport } from "../pipeline/respond";
 import type { AnalysisResult, Evidence, Language, Verdict } from "../pipeline/types";
-import { redact } from "../security/redact";
+import { redact, redactEvidence } from "../security/redact";
 import type { AlertLevel } from "./store";
 
 export type InputKind = "text" | "image" | "audio" | "paid" | "manual";
@@ -29,6 +29,8 @@ export interface AlertSeed {
   contradictions: string[];
   /** Redacted, clipped forwarded text: present only when the circle allows raw sharing. */
   excerpt?: string;
+  /** The stored case this verdict joined (G2); alerts raised from it carry alerts.case_id. */
+  caseId?: string;
 }
 
 export interface AlertContent {
@@ -51,6 +53,8 @@ export interface AlertContent {
   /** Golden-hour details the elder chose to give (§7.5), already redacted. */
   paidDetails?: string[];
   reminder?: boolean;
+  /** G4: the redacted seed it was rendered from, so a re-alert can be re-rendered in another guardian's language. */
+  seed?: AlertSeed;
 }
 
 export const MAX_EXCERPT = 300;
@@ -62,7 +66,7 @@ export function seedFromResult(r: AnalysisResult, inputKind: InputKind, checkedA
     language: r.language,
     inputKind,
     checkedAt,
-    evidence: r.evidence,
+    evidence: redactEvidence(r.evidence), // the seed is stored (chat session, alerts.content)
     incomplete: [...new Set(r.coverage.incomplete.map((i) => i.checkId))],
     contradictions: [...new Set(r.contradictions.map((c) => c.kind))],
     excerpt: shareRaw && rawText ? redact(rawText).replace(/\s+/g, " ").trim().slice(0, MAX_EXCERPT) : undefined,
@@ -84,9 +88,12 @@ function reportFor(seed: AlertSeed, lang: Language) {
 
 const line = (l: { text: string; source: { name: string; asOf?: string } }) => `${l.text} (${l.source.name}${l.source.asOf ? `, ${l.source.asOf.slice(0, 10)}` : ""})`;
 
+/** Stored content budget: alerts.content has CHECK pg_column_size(content) < 32768 (0004). */
+export const MAX_CONTENT_BYTES = 24_000;
+
 export function contentFromSeed(seed: AlertSeed, level: AlertLevel, guardianLang: Language, elderName: string | null, elderLang: Language, told: string): AlertContent {
   const report = reportFor(seed, guardianLang);
-  return {
+  const content: AlertContent = {
     v: 1,
     lang: guardianLang,
     level,
@@ -103,7 +110,11 @@ export function contentFromSeed(seed: AlertSeed, level: AlertLevel, guardianLang
     conflicting: report.conflicting,
     told,
     excerpt: seed.excerpt,
+    seed: { ...seed, evidence: redactEvidence(seed.evidence), caseId: undefined },
   };
+  // Without the seed a re-alert is resent as rendered (in this guardian's language) instead of failing to store.
+  if (Buffer.byteLength(JSON.stringify(content)) > MAX_CONTENT_BYTES) delete content.seed;
+  return content;
 }
 
 export function paidContent(guardianLang: Language, elderName: string | null, elderLang: Language, at: number, told: string, details: string[] = []): AlertContent {
@@ -134,7 +145,38 @@ export function asContent(raw: Record<string, unknown>): AlertContent | null {
     excerpt: typeof raw.excerpt === "string" ? raw.excerpt : undefined,
     paidDetails: arr(raw.paidDetails).length ? arr(raw.paidDetails) : undefined,
     reminder: raw.reminder === true,
+    seed: asSeed(raw.seed),
   };
+}
+
+const VERDICTS = ["SCAM", "LIKELY_SCAM", "CANT_VERIFY", "NO_SIGNS_FOUND"];
+/** A stored seed, or undefined when it is missing or malformed (the alert is then resent as rendered). */
+function asSeed(raw: unknown): AlertSeed | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const s = raw as Record<string, unknown>;
+  const strs = (v: unknown) => (Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : null);
+  const incomplete = strs(s.incomplete);
+  const contradictions = strs(s.contradictions);
+  if (!VERDICTS.includes(s.verdict as string) || typeof s.checkedAt !== "number" || !Array.isArray(s.evidence) || !incomplete || !contradictions) return undefined;
+  return {
+    verdict: s.verdict as Verdict,
+    emergency: s.emergency === true,
+    language: (["en", "hi", "ta"].includes(s.language as string) ? s.language : "en") as Language,
+    inputKind: (["text", "image", "audio", "paid", "manual"].includes(s.inputKind as string) ? s.inputKind : "text") as InputKind,
+    checkedAt: s.checkedAt,
+    evidence: s.evidence as Evidence[],
+    incomplete,
+    contradictions,
+    excerpt: typeof s.excerpt === "string" ? s.excerpt : undefined,
+  };
+}
+
+/** The same alert for a guardian with another language (G4): re-rendered from the seed; paid alerts only relabel. */
+export function inLanguage(c: AlertContent, lang: Language): AlertContent {
+  if (c.lang === lang) return c;
+  if (c.paid) return { ...c, lang };
+  if (!c.seed) return c; // stored before G4: resent as rendered
+  return { ...contentFromSeed(c.seed, c.level, lang, c.elderName, c.elderLang, c.told), reminder: c.reminder };
 }
 
 export const elderLabel = (c: Pick<AlertContent, "elderName" | "lang">) => c.elderName ?? t(c.lang, "guardian.elderFallback");

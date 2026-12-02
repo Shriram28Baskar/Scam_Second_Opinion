@@ -18,3 +18,15 @@ describe("RpcGuardianStore error handling", () => {
     expect(await s.circleForElder("x")).toBeNull();
   });
 });
+
+describe("insertAlert stays compatible with 0004 (review finding 6)", () => {
+  it("sends p_case only when there is a case, so a database with 0001–0004 but not 0005 still stores alerts", async () => {
+    const seen: Record<string, unknown>[] = [];
+    const s = new RpcGuardianStore(async (_fn, args) => (seen.push(args), { data: "id", error: null }));
+    const base = { id: "a", incidentId: "i", circleId: "c", guardianId: "g", level: "URGENT" as const, attempt: 1, channel: "whatsapp" as const, mode: "freeform" as const, sentAt: 1, latencyMs: 1, content: {} };
+    await s.insertAlert(base);
+    await s.insertAlert({ ...base, caseId: "k" });
+    expect("p_case" in seen[0]).toBe(false);
+    expect(seen[1].p_case).toBe("k");
+  });
+});

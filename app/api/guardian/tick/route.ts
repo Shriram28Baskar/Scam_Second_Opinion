@@ -3,10 +3,10 @@
 // The webhooks also tick opportunistically, so this is the belt to their braces. No scheduler is
 // configured in the repo: choosing one (Vercel Schedules or another) is an owner decision.
 import { getEnv } from "../../../../lib/env";
-import { guardianService } from "../../../../lib/server/deps";
+import { guardianService, retentionJob } from "../../../../lib/server/deps";
 import { tickResponse } from "../../../../lib/server/guardianTick";
 
 export async function POST(request: Request): Promise<Response> {
   const env = getEnv();
-  return tickResponse(request, env.GUARDIAN_TICK_SECRET, guardianService(env));
+  return tickResponse(request, env.GUARDIAN_TICK_SECRET, guardianService(env), retentionJob(env) ?? undefined);
 }

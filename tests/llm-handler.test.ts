@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { extractInteractionText, GeminiProvider } from "../lib/llm/gemini";
 import { analyzeTactics, clearTacticCache, quoteVerified } from "../lib/pipeline/tactics";
 import { handleCheck } from "../lib/server/checkHandler";
@@ -46,6 +47,20 @@ describe("Gemini response parsing fails closed", () => {
       { type: "image", data: "iVBORw0KGgo=", mime_type: "image/png" },
     ]);
     expect(body.store).toBe(false);
+  });
+  it("parses a recorded live response (tests/fixtures/gemini-interaction.json): thought step skipped, quotes verify", async () => {
+    // Recorded 2026-12-02 from the real Interactions API with store:false and the production prompt
+    // (synthetic input; only the opaque thought signature redacted).
+    const { _meta, response } = JSON.parse(readFileSync(new URL("./fixtures/gemini-interaction.json", import.meta.url), "utf8"));
+    expect(response.steps.map((s: { type: string }) => s.type)).toEqual(["thought", "model_output"]);
+    expect(response.id).toBeUndefined(); // store:false → no retrievable interaction id
+    expect(() => JSON.parse(extractInteractionText(response))).not.toThrow();
+    const p = new GeminiProvider("k", response.model, async () => Response.json(response));
+    const out = await analyzeTactics(_meta.input_text, [p], NOW.toISOString());
+    expect(out.llm.status).toBe("OK");
+    expect(out.tactics.map((t) => t.code)).toEqual(expect.arrayContaining(["OTP_OR_CREDENTIAL_REQUEST", "KYC_BLOCK_THREAT", "SECRECY_ISOLATION"]));
+    expect(out.result.status).toBe("MATCH");
+    for (const e of out.result.evidence) expect(e.provenance).toBe("LLM_ANALYSIS");
   });
   it("maps HTTP 429 to RATE_LIMITED", async () => {
     const p = new GeminiProvider("k", "m", async () => new Response("", { status: 429 }));

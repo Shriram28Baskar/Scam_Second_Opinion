@@ -25,6 +25,10 @@ export type Incoming =
   | (IncomingBase & { kind: "image"; mediaId: string; mimeType?: string; caption?: string })
   | (IncomingBase & { kind: "audio"; mediaId: string; mimeType?: string; voice: boolean; /** Sender-supplied (Telegram); untrusted, routing only. */ durationSeconds?: number })
   | (IncomingBase & { kind: "button"; buttonId: string; callbackId?: string; /** WhatsApp template tap: the template message id. */ contextId?: string })
+  /** WhatsApp document (§5): only the sender-supplied filename/caption are used; the file is never downloaded. */
+  | (IncomingBase & { kind: "document"; filename?: string; mimeType?: string; caption?: string })
+  /** WhatsApp contact card(s) (§5): only the phone numbers are kept, to be checked. */
+  | (IncomingBase & { kind: "contacts"; contacts: { phones: string[] }[] })
   | (IncomingBase & { kind: "unsupported"; providerType: string });
 
 export interface Button {
