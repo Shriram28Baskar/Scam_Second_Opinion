@@ -1,0 +1,474 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T17:12:56.030Z",
+  "title": "Design System: Scam Second Opinion",
+  "extensions": {
+    "colorMeta": {
+      "board": {
+        "role": "primary",
+        "displayName": "Chrome Yellow Enamel",
+        "canonical": "#f2b705",
+        "tonalRamp": [
+          "oklch(25% 0.05 85)",
+          "oklch(36% 0.08 85)",
+          "oklch(48% 0.11 85)",
+          "oklch(60% 0.14 85)",
+          "oklch(71% 0.16 85)",
+          "oklch(81.1% 0.166 85)",
+          "oklch(89% 0.11 88)",
+          "oklch(96% 0.05 92)"
+        ]
+      },
+      "text": {
+        "role": "primary",
+        "displayName": "Lamp Black",
+        "canonical": "#141414",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(19.1% 0 0)",
+          "oklch(30% 0 0)",
+          "oklch(42% 0 0)",
+          "oklch(55% 0 0)",
+          "oklch(68% 0 0)",
+          "oklch(82% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "red": {
+        "role": "secondary",
+        "displayName": "Signal Red Enamel",
+        "canonical": "#b3121d",
+        "tonalRamp": [
+          "oklch(22% 0.08 26)",
+          "oklch(32% 0.12 26)",
+          "oklch(41.4% 0.159 25.5)",
+          "oklch(48.9% 0.19 25.9)",
+          "oklch(60% 0.17 26)",
+          "oklch(72% 0.12 26)",
+          "oklch(84% 0.07 26)",
+          "oklch(95% 0.02 26)"
+        ]
+      },
+      "red-deep": {
+        "role": "secondary",
+        "displayName": "Deep Red",
+        "canonical": "#8e0e17"
+      },
+      "orange": {
+        "role": "tertiary",
+        "displayName": "Rust Orange Enamel",
+        "canonical": "#a33f00",
+        "tonalRamp": [
+          "oklch(22% 0.06 44)",
+          "oklch(32% 0.1 44)",
+          "oklch(41% 0.13 44)",
+          "oklch(49.9% 0.146 43.8)",
+          "oklch(61% 0.13 44)",
+          "oklch(72% 0.1 44)",
+          "oklch(84% 0.06 44)",
+          "oklch(95% 0.02 44)"
+        ]
+      },
+      "green": {
+        "role": "tertiary",
+        "displayName": "Board Green Enamel",
+        "canonical": "#17573a",
+        "tonalRamp": [
+          "oklch(18% 0.04 160)",
+          "oklch(28% 0.06 160)",
+          "oklch(40.8% 0.081 159.5)",
+          "oklch(50% 0.09 160)",
+          "oklch(61% 0.08 160)",
+          "oklch(72% 0.06 160)",
+          "oklch(84% 0.04 160)",
+          "oklch(95% 0.015 160)"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Plate White",
+        "canonical": "#ffffff"
+      },
+      "on-enamel": {
+        "role": "neutral",
+        "displayName": "Plate White (fixed)",
+        "canonical": "#ffffff",
+        "note": "Literal #fff lettering on red, orange and green enamel and the danger board."
+      },
+      "tint": {
+        "role": "neutral",
+        "displayName": "Pale Yellow Tint",
+        "canonical": "#fff3c4"
+      },
+      "panel-soft": {
+        "role": "neutral",
+        "displayName": "Plate Grey",
+        "canonical": "#4a463d",
+        "tonalRamp": [
+          "oklch(18% 0.008 87)",
+          "oklch(28% 0.012 87)",
+          "oklch(39.5% 0.016 86.9)",
+          "oklch(50% 0.016 87)",
+          "oklch(61% 0.014 87)",
+          "oklch(73% 0.01 87)",
+          "oklch(85% 0.007 87)",
+          "oklch(95% 0.004 87)"
+        ]
+      },
+      "text-soft": {
+        "role": "neutral",
+        "displayName": "Board Brown",
+        "canonical": "#3b3000"
+      },
+      "rule-soft": {
+        "role": "neutral",
+        "displayName": "Soft Rule",
+        "canonical": "rgb(20 20 20 / 0.28)"
+      },
+      "night-text": {
+        "role": "neutral",
+        "displayName": "Night Cream",
+        "canonical": "#f5f1e6"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Sign (Latin)",
+        "purpose": "The hero sign line; uppercase, painted shade 0.045em."
+      },
+      "display-hindi": {
+        "displayName": "Sign (Devanagari)",
+        "purpose": "Hindi line of the hero sign; static 700 cut; its @font-face shares the Latin face's weight and stretch ranges so it matches condensed lettering; painted shade 0.035em."
+      },
+      "display-tamil": {
+        "displayName": "Sign (Tamil)",
+        "purpose": "Tamil line of the hero sign; static 700 cut; its @font-face shares the Latin face's weight and stretch ranges so it matches condensed lettering; painted shade 0.035em."
+      },
+      "headline": {
+        "displayName": "Board Heading",
+        "purpose": "Each board's heading; uppercase, shaded except on the night board."
+      },
+      "verdict": {
+        "displayName": "Verdict Title",
+        "purpose": "Latin verdict title, uppercase, on its enamel band."
+      },
+      "title": {
+        "displayName": "Rate Name",
+        "purpose": "Check names in the rate list; uppercase."
+      },
+      "button": {
+        "displayName": "Button Lettering",
+        "purpose": "Primary and secondary buttons; uppercase."
+      },
+      "label": {
+        "displayName": "Field Label",
+        "purpose": "Form labels."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "All running text; measures capped at 38 to 60ch by role."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Provenance and footnotes."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Values read from screenshots and check inputs."
+      },
+      "verdict-script": {
+        "displayName": "Verdict Title (Hindi/Tamil)",
+        "purpose": ":lang(hi)/:lang(ta) verdict titles; no uppercase, line-height 1.25."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Secondary lines that stay readable for elders: sample chips, attached file name, rate-list sources, chat caption, footer."
+      },
+      "body-small": {
+        "displayName": "Body Small",
+        "purpose": "Reply-language select and the family aside."
+      },
+      "body-large": {
+        "displayName": "Body Large",
+        "purpose": "The danger board's explanation under its sign."
+      },
+      "brand": {
+        "displayName": "Brand",
+        "purpose": "Nameplate wordmark; uppercase, yellow on the black nameplate."
+      },
+      "rule-head": {
+        "displayName": "Rule Head",
+        "purpose": "Bold lead of each \"How we decide\" rule; uppercase."
+      },
+      "plate-title": {
+        "displayName": "Plate Title",
+        "purpose": "Chat plate titles in the family example."
+      },
+      "call-plate": {
+        "displayName": "Call Plate",
+        "purpose": "The \"Call 1930\" plate lettering; deep red, uppercase."
+      }
+    },
+    "fonts": [
+      {
+        "family": "Anek Sign / Anek Text",
+        "file": "public/fonts/anek-latin.woff2",
+        "axes": "wght 100-800, wdth 75-125%",
+        "license": "SIL OFL 1.1",
+        "loading": "preloaded"
+      },
+      {
+        "family": "Anek Sign",
+        "file": "public/fonts/anek-devanagari.woff2",
+        "axes": "static 700",
+        "license": "SIL OFL 1.1",
+        "loading": "unicode-range"
+      },
+      {
+        "family": "Anek Sign",
+        "file": "public/fonts/anek-tamil.woff2",
+        "axes": "static 700",
+        "license": "SIL OFL 1.1",
+        "loading": "unicode-range"
+      }
+    ],
+    "shadows": [
+      {
+        "name": "painted-shade-latin",
+        "value": "text-shadow: 0.045em 0.045em 0 var(--shade)",
+        "purpose": "Hard white shade under black Latin display and board headings; black (#141414) under white lettering on the danger board; none on the night board or in forced colours."
+      },
+      {
+        "name": "painted-shade-script",
+        "value": "text-shadow: 0.035em 0.035em 0 var(--script-shade)",
+        "purpose": "Hard black shade under the red Devanagari and Tamil sign lines."
+      },
+      {
+        "name": "frame-keyline",
+        "value": "box-shadow: inset 0 0 0 7px var(--board), inset 0 0 0 10px var(--line)",
+        "purpose": "Inner yellow gap and 3px keyline inside the frame border of framed boards (hero, How we decide, Already paid). Not a cast shadow."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The one easing curve: the verdict paint and the button press."
+      },
+      {
+        "name": "paint",
+        "value": "620ms clip-path inset(0 100% 0 0) to inset(0 0 0 0)",
+        "purpose": "The verdict band brushed on left to right, once per verdict; only with prefers-reduced-motion: no-preference."
+      },
+      {
+        "name": "button-state",
+        "value": "140ms background-color ease-out; 140ms transform var(--ease-out), translateY(1px) on active",
+        "purpose": "Button hover and press."
+      },
+      {
+        "name": "chip-state",
+        "value": "120ms background-color ease-out",
+        "purpose": "Sample chip hover."
+      },
+      {
+        "name": "verdict-scroll",
+        "value": "focus({preventScroll:true}) then scrollIntoView({block:'start'}), smooth unless reduced motion; scroll-margin-top 16px",
+        "purpose": "Brings the whole verdict plate into view after a check."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack",
+        "value": "900px",
+        "purpose": "Grids collapse to one column; checker follows the headline; sticky hero copy no longer applies; rate rows stack."
+      },
+      {
+        "name": "phone",
+        "value": "520px",
+        "purpose": "Nav wraps with Already paid? first; 12px screws; primary and Call 1930 full width."
+      }
+    ],
+    "accessibility": {
+      "focus": "3px solid var(--focus), offset 3px; --focus re-pointed per board (night-sign on black boards, #fff on the danger board).",
+      "targets": "Buttons 56px, Call 1930 64px, links/nav/summary/file 44px, sample chips 40px.",
+      "verdictChannels": "Words, drawn icon, then colour; never colour alone.",
+      "reducedMotion": "Verdict paint and smooth scroll disabled.",
+      "forcedColors": "2px CanvasText border on verdict band, emergency banner and Call 1930; text shades removed.",
+      "focusManagement": "Focus moves to the confirm question, else to a new verdict title (without browser scroll), then the verdict plate scrolls into view.",
+      "scripts": "Every hi/ta run carries lang; script titles are never uppercased; static script cuts never weight-synthesised."
+    },
+    "scheme": {
+      "value": "light only",
+      "reason": "The yellow board is the identity; no dark variant (color-scheme: light, themeColor #f2b705)."
+    },
+    "layout": {
+      "heroCopy": "position: sticky; top: 28px on desktop",
+      "rulesGrid": "repeat(auto-fit, minmax(16rem, 1fr))",
+      "framedBoards": [
+        "hero",
+        "How we decide (.night)",
+        "Already paid (.danger)"
+      ]
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one red signwritten action per form: CHECK IT, or yes to the confirm question.",
+      "html": "<button class=\"ds-btn-primary\">Check it</button>",
+      "css": ".ds-btn-primary { font-family: var(--display); font-weight: 800; font-stretch: 82%; text-transform: uppercase; font-size: 1.3rem; letter-spacing: 0.02em; line-height: 1; min-height: 56px; padding: 14px 30px; border-radius: 6px; border: 3px solid var(--line); background: var(--red); color: #fff; cursor: pointer; transition: background-color 140ms ease-out, transform 140ms var(--ease-out); } .ds-btn-primary:hover { background: var(--red-deep); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; } .ds-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "White plate button for the alternative answer (e.g. 'No, let me type it').",
+      "html": "<button class=\"ds-btn-secondary\">No, let me type it</button>",
+      "css": ".ds-btn-secondary { font-family: var(--display); font-weight: 800; font-stretch: 82%; text-transform: uppercase; font-size: 1.3rem; letter-spacing: 0.02em; line-height: 1; min-height: 56px; padding: 14px 30px; border-radius: 6px; border: 3px solid var(--line); background: var(--panel); color: var(--panel-text); cursor: pointer; transition: background-color 140ms ease-out, transform 140ms var(--ease-out); } .ds-btn-secondary:hover { background: var(--tint); } .ds-btn-secondary:active { transform: translateY(1px); } .ds-btn-secondary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }"
+    },
+    {
+      "name": "Sample Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Fills the checker with a labelled synthetic example.",
+      "html": "<button class=\"ds-chip\">Digital arrest</button>",
+      "css": ".ds-chip { font-family: var(--body); font-size: 0.95rem; font-weight: 600; min-height: 40px; padding: 6px 12px; border-radius: 4px; border: 2px solid var(--line); background: transparent; color: var(--panel-text); cursor: pointer; transition: background-color 120ms ease-out; } .ds-chip:hover { background: var(--board); color: var(--text); } .ds-chip:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }"
+    },
+    {
+      "name": "Message Field",
+      "kind": "input",
+      "refersTo": "textarea",
+      "description": "The paste field inside the checker plate.",
+      "html": "<label class=\"ds-label\" for=\"ds-msg\">Paste the suspicious message, link or number</label><textarea id=\"ds-msg\" class=\"ds-textarea\" rows=\"4\" placeholder=\"e.g. Share the OTP to keep it active.\"></textarea>",
+      "css": ".ds-label { display: block; font-family: var(--display); font-weight: 700; font-stretch: 88%; font-size: 1.25rem; line-height: 1.2; margin-bottom: 10px; color: var(--panel-text); } .ds-textarea { width: 100%; box-sizing: border-box; font-family: var(--body); font-size: 1.125rem; color: var(--panel-text); background: var(--panel); border: 3px solid var(--line); border-radius: 4px; padding: 14px; resize: vertical; min-height: 150px; } .ds-textarea::placeholder { color: var(--panel-soft); } .ds-textarea:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }"
+    },
+    {
+      "name": "Nameplate",
+      "kind": "nav",
+      "refersTo": "nameplate",
+      "description": "Top strip: mark and name in sign lettering, in-page links; 'Already paid?' always underlined.",
+      "html": "<header class=\"ds-nameplate\"><p class=\"ds-brand\"><svg width=\"30\" height=\"30\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 4.5h16v11H11l-4.5 4v-4H4z\"/><path d=\"m8.6 10.2 2.3 2.3 4.6-4.8\"/></svg><span>Scam Second Opinion</span></p><nav><a href=\"#\">What we check</a><a href=\"#\">How we decide</a><a href=\"#\" class=\"ds-nav-paid\">Already paid?</a></nav></header>",
+      "css": ".ds-nameplate { background: var(--night-bg); color: var(--night-text); --focus: var(--night-sign); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 28px; padding: 12px var(--gutter); } .ds-brand { margin: 0; display: flex; align-items: center; gap: 10px; color: var(--night-sign); font-family: var(--display); font-weight: 800; font-stretch: 80%; text-transform: uppercase; font-size: 1.35rem; letter-spacing: 0.01em; } .ds-nameplate nav { display: flex; flex-wrap: wrap; gap: 4px 22px; } .ds-nameplate nav a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; color: inherit; text-decoration: none; } .ds-nameplate nav a:hover { text-decoration: underline; } .ds-nameplate nav a:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; } .ds-nameplate .ds-nav-paid { color: var(--night-sign); text-decoration: underline; }"
+    },
+    {
+      "name": "Enamel Panel",
+      "kind": "card",
+      "refersTo": "enamel-panel",
+      "description": "White enamel plate on the board that holds every working part.",
+      "html": "<div class=\"ds-panel\"><p>Until you answer, I treat these values as unconfirmed.</p></div>",
+      "css": ".ds-panel { background: var(--panel); color: var(--panel-text); border: calc(var(--frame) * 0.7) solid var(--line); border-radius: 6px; padding: clamp(18px, 2.4vw, 30px); }"
+    },
+    {
+      "name": "Painted Verdict Sign",
+      "kind": "custom",
+      "refersTo": "verdict-sign-scam",
+      "description": "Verdict plate whose head is an enamel band in the verdict colour, brushed on once. Swap background for orange (likely), caution-bg/caution-fg (can't verify), green (no signs). An emergency banner, when present, sits directly under the band.",
+      "html": "<article class=\"ds-verdict\"><div class=\"ds-verdict-sign\"><svg width=\"40\" height=\"40\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M8.2 2.8h7.6l5.4 5.4v7.6l-5.4 5.4H8.2l-5.4-5.4V8.2z\"/><path d=\"M8 12h8\"/></svg><h3 class=\"ds-verdict-title\">This is a scam.</h3></div><p class=\"ds-verdict-action\">Real trading and bank apps are on the Play Store. This installs an app file directly.</p></article>",
+      "css": ".ds-verdict { scroll-margin-top: 16px; background: var(--panel); color: var(--panel-text); border: calc(var(--frame) * 0.8) solid var(--line); border-radius: 6px; overflow: hidden; } .ds-verdict-sign { display: flex; align-items: center; gap: 14px; padding: clamp(16px, 2.2vw, 24px) clamp(18px, 2.4vw, 28px); background: var(--red); color: #fff; } .ds-verdict-title { font-family: var(--display); font-weight: 800; font-stretch: 84%; font-size: clamp(2rem, 3.4vw, 3.1rem); line-height: 1.02; text-transform: uppercase; margin: 0; } .ds-verdict-action { font-weight: 800; font-size: 1.15rem; margin: 14px clamp(18px, 2.4vw, 28px) 18px; } @media (prefers-reduced-motion: no-preference) { .ds-verdict-sign { animation: ds-paint 620ms cubic-bezier(0.16, 1, 0.3, 1) both; } @keyframes ds-paint { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } } } .ds-verdict-title:lang(hi), .ds-verdict-title:lang(ta) { text-transform: none; font-size: clamp(1.8rem, 3vw, 2.7rem); line-height: 1.25; }"
+    },
+    {
+      "name": "Rate List Row",
+      "kind": "custom",
+      "refersTo": "rate-list",
+      "description": "Signwriter's price-list row: check name, dotted leader, the question, its source.",
+      "html": "<ul class=\"ds-rate-list\"><li><span class=\"ds-rate-name\">Website age</span><span class=\"ds-rate-leader\" aria-hidden=\"true\"></span><span class=\"ds-rate-asks\">Was the website registered only days ago?</span><span class=\"ds-rate-source\">RDAP, the domain registries' own records</span></li></ul>",
+      "css": ".ds-rate-list { list-style: none; padding: 0; margin: 0; border-top: 3px solid var(--line); color: var(--text); } .ds-rate-list li { display: grid; grid-template-columns: minmax(11rem, 17rem) minmax(2rem, 1fr) minmax(0, 30rem); column-gap: 14px; align-items: baseline; padding: 14px 0; border-bottom: 2px solid var(--line); } .ds-rate-name { font-family: var(--display); font-weight: 800; font-stretch: 80%; text-transform: uppercase; font-size: clamp(1.15rem, 1.7vw, 1.45rem); line-height: 1.1; } .ds-rate-leader { border-bottom: 3px dotted var(--line); align-self: center; transform: translateY(0.35em); } .ds-rate-asks { font-weight: 600; } .ds-rate-source { grid-column: 3; color: var(--text-soft); font-size: 0.95rem; }"
+    },
+    {
+      "name": "Chat Plate",
+      "kind": "custom",
+      "refersTo": "chat-plate",
+      "description": "Example-conversation plate; the guardian alert variant uses the night enamel with a sign-colour title.",
+      "html": "<div class=\"ds-bubble ds-to-guardian\"><span class=\"ds-who\">Priya gets an alert</span><strong class=\"ds-bubble-title\">Scam alert for Amma (Tamil)</strong><span>Proof: Real trading and bank apps are on the Play Store. This installs an app file directly.</span></div>",
+      "css": ".ds-bubble { display: grid; gap: 6px; padding: 14px 16px; border: 3px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--panel-text); max-width: 34rem; } .ds-who { font-size: 0.85rem; font-weight: 700; color: var(--panel-soft); } .ds-bubble-title { font-family: var(--display); font-weight: 800; font-stretch: 86%; font-size: 1.2rem; line-height: 1.2; } .ds-to-guardian { background: var(--night-bg); color: var(--night-text); } .ds-to-guardian .ds-who { color: inherit; opacity: 0.85; } .ds-to-guardian .ds-bubble-title { color: var(--night-sign); }"
+    },
+    {
+      "name": "Call 1930 Plate",
+      "kind": "button",
+      "refersTo": "call-button",
+      "description": "The danger board's action; keeps its colours in both schemes.",
+      "html": "<div class=\"ds-danger\"><a class=\"ds-call\" href=\"tel:1930\"><svg width=\"28\" height=\"28\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 3.5h3.3l1.6 4.2-2.2 1.4a11 11 0 0 0 5.2 5.2l1.4-2.2 4.2 1.6V17a2 2 0 0 1-2.2 2A15.5 15.5 0 0 1 3 5.7 2 2 0 0 1 5 3.5z\"/></svg><span>Call 1930</span></a></div>",
+      "css": ".ds-danger { background: var(--red); color: #fff; --focus: #fff; padding: 32px; } .ds-call { display: inline-flex; align-items: center; gap: 12px; background: #fff; color: #8e0e17; border: 4px solid #141414; border-radius: 6px; padding: 14px 28px; min-height: 64px; font-family: var(--display); font-weight: 800; font-stretch: 80%; text-transform: uppercase; font-size: 1.7rem; text-decoration: none; } .ds-call:hover { background: #fff3c4; } .ds-call:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }"
+    },
+    {
+      "name": "Framed Board",
+      "kind": "card",
+      "refersTo": "night-board",
+      "description": "A key board: frame border, inset yellow gap and keyline, four flat screws (yellow on black and red boards).",
+      "html": "<section class=\"ds-framed\"><span class=\"ds-screw ds-tl\"></span><span class=\"ds-screw ds-tr\"></span><span class=\"ds-screw ds-bl\"></span><span class=\"ds-screw ds-br\"></span><h2 class=\"ds-sign\">How we decide</h2></section>",
+      "css": ".ds-framed { position: relative; background: var(--night-bg); color: var(--night-text); border: var(--frame) solid var(--line); box-shadow: inset 0 0 0 7px var(--board), inset 0 0 0 10px var(--line); padding: clamp(40px, 7vw, 96px) var(--gutter); } .ds-sign { margin: 0; font-family: var(--display); font-weight: 800; font-stretch: 78%; text-transform: uppercase; font-size: clamp(2rem, 4.4vw, 3.6rem); line-height: 0.95; color: var(--night-sign); } .ds-screw { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--board); } .ds-screw::after { content: \"\"; position: absolute; inset: 5px 1px auto; height: 2px; background: var(--line); transform: rotate(-35deg); } .ds-tl { top: 10px; left: 10px; } .ds-tr { top: 10px; right: 10px; } .ds-bl { bottom: 10px; left: 10px; } .ds-br { bottom: 10px; right: 10px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Signpainter's Board",
+    "overview": "The page is a hand-painted Indian warning board: chrome-yellow enamel on tin, black lettering, heavy black painted rules, and white enamel plates where the working parts live. Framed boards are screwed to the wall. A verdict is lettered like the sign outside a shop: in the reader's script, impossible to miss, and signed with its evidence. Devanagari and Tamil sit beside Latin as equals, not as translations tucked underneath.\n\nThe system is loud by material and quiet by motion. Colour, weight and border thickness carry the urgency; nothing moves except the one brush stroke that paints a verdict on. Density is low and type is large, because the reader may be an older parent on a low-end Android phone in sunlight.\n\nThe page is light-only by decision: the yellow board is the identity in every scheme, so there is no dark variant (`color-scheme: light`, one theme colour). The world replaced an earlier cream-and-blue look and explicitly refuses the security-SaaS split hero (shield, navy, feature cards).",
+    "keyCharacteristics": [
+      "One chrome-yellow enamel ground owns the page; boards are separated by a full-width painted rule the thickness of the frame.",
+      "Key boards (hero, How we decide, Already paid) are framed: a thick border, an inset yellow gap, a thin inner keyline, and four flat screws.",
+      "Heavy, condensed, upright sign lettering with a hard, unblurred painted shade.",
+      "White enamel plates (6px corners, thick black border) hold every interactive part.",
+      "Four verdict enamels, each paired with a drawn icon and words, never colour alone.",
+      "One authored motion: the verdict sign is brushed on left to right."
+    ],
+    "rules": [
+      {
+        "name": "The Light Only Rule",
+        "body": "There is one scheme. The yellow board is the identity, so no dark-mode variant is defined; new surfaces must not add `prefers-color-scheme` overrides.",
+        "section": "colors"
+      },
+      {
+        "name": "The Verdict Enamel Rule",
+        "body": "Each verdict owns one enamel: SCAM red, LIKELY SCAM orange, CAN'T VERIFY black with yellow lettering, NO SIGNS FOUND green. Orange and green appear nowhere else.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Means Act Rule",
+        "body": "Signal red marks danger, the single next action (check, call 1930), and the Hindi and Tamil warning lines of the sign. It is not decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Painted Shade Rule",
+        "body": "Sign lettering carries a hard, unblurred drop shade offset down-right: 0.045em in white under black Latin display and headlines, 0.035em in black under the red Devanagari and Tamil lines. On the danger board the white lettering takes a black shade. Signs on the night board carry no shade. Forced-colours mode removes all shades.",
+        "section": "typography"
+      },
+      {
+        "name": "The Equal Scripts Rule",
+        "body": "Hindi and Tamil are lettered in the display face, in colour, inside the same heading as the Latin line, never as grey subtitles, and are never uppercased. Every script run carries its `lang` attribute.",
+        "section": "typography"
+      },
+      {
+        "name": "The No Synthetic Bold Rule",
+        "body": "`font-synthesis-weight: none`: the static 700 script cuts are never fake-bolded to 800.",
+        "section": "typography"
+      },
+      {
+        "name": "The Enamel Not Elevation Rule",
+        "body": "A surface is distinguished by its enamel colour and a thick line-coloured border, never by a cast shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** reference colour roles (`board`, `line`, `panel`, `red`), never raw hex, in new components.",
+      "**Do** pair every verdict colour with its drawn icon and its words; colour is the third channel, never the only one.",
+      "**Do** letter signs in Anek Sign at 700 to 800 weight and 78 to 88% width, with the hard painted shade (0.045em Latin, 0.035em scripts).",
+      "**Do** put Devanagari and Tamil in the display face, in colour, with `lang` set, and leave them un-uppercased.",
+      "**Do** keep interactive targets at least 44px tall (buttons 56px, the 1930 plate 64px; sample chips are 40px).",
+      "**Do** use the global focus ring: 3px solid `focus`, offset 3px; boards that change ground re-point `focus` (yellow on black boards, white on the danger board).",
+      "**Do** frame a board (border, yellow gap, keyline, four screws) only when it carries a key moment: the checker, the decision rules, the money-gone action.",
+      "**Do** keep the one brush-stroke reveal as the only authored motion, and show it instantly under reduced motion (smooth scrolling also turns off).",
+      "**Do** keep a visible border on the verdict band, emergency banner and 1930 plate in forced-colours mode.",
+      "**Do** draw any new icon into the existing 24-grid, 2.25-stroke set."
+    ],
+    "donts": [
+      "**Don't** add a dark scheme or `prefers-color-scheme` overrides; the page is light-only.",
+      "**Don't** use cast shadows, gradient fills, or blurred text shadows; depth is enamel, border and keyline.",
+      "**Don't** use emoji or icon fonts on the web page.",
+      "**Don't** use orange or green outside their verdict signs, or red for anything other than danger, the primary action and the script sign lines.",
+      "**Don't** add ambient or looping motion.",
+      "**Don't** use the security-SaaS split hero: shields, navy, feature-card grids.",
+      "**Don't** let the static script cuts be synthesised to a heavier weight."
+    ]
+  }
+}

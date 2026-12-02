@@ -74,9 +74,15 @@
 - **WhatsApp documents and contact cards (G3)**: never downloaded; `.apk` names fire the sideload rule
   (any script); other files keep coverage incomplete and say so; contact cards check their numbers only.
 - **Re-alerts in each guardian's own language (G4).**
-- **Web UI**: WCAG 2.2 AA basics measured in light and dark (contrast, non-text contrast, language of
-  parts, focus to the verdict, status announcements). No screen-reader pass yet.
-- **Quality gate**: `npm run check` (typecheck, lint with zero warnings, 543 unit tests, 51 database
+- **Web UI: "Signpainter's Board" redesign** (PRODUCT.md, DESIGN.md, `.impeccable/`): a yellow enamel
+  board, the hero lettered in English, Hindi and Tamil, the checker as a white panel, each verdict
+  painted in its own enamel, and the emergency banner under a SCAM sign. Light only on purpose (the
+  yellow board is the identity). Anek Sign/Text self-hosted in `public/fonts/` (SIL OFL); the
+  Devanagari and Tamil cuts are verified to load in a production build. WCAG 2.2 AA basics were
+  measured before the redesign (contrast, non-text contrast, language of parts, focus to the verdict,
+  status announcements); no screen-reader pass yet, and no Safari/Firefox or real-Android check of the
+  new page.
+- **Quality gate**: `npm run check` (typecheck, lint with zero warnings, 544 unit tests, 51 database
   tests on PGlite, production build) passes. `node scripts/mutation-check.mjs` breaks each safety rule
   on purpose and expects tests to fail: **37/37 caught** (2026-12-02).
 
@@ -138,8 +144,9 @@
 - A SEBI registration number (typed, read or heard) can't give SCAM until the SEBI entry in
   `data/registries/sources.json` is verified by a person (cap C8), so the §13 beat-2 SEBI proof
   also waits on that.
-- Days 1–5 and the verification fixes are committed (last `a81193c`); G1–G4, the UI fixes and the
-  review fixes are uncommitted, awaiting your review. Nothing is pushed.
+- Everything is committed on `m0b-implementation` (Days 1–5, G1–G4, the web redesign). Nothing is
+  pushed. Native-speaker review is still needed for the Hindi and Tamil hero lines and the Tamil
+  sample message on the page.
 - Guardian loop: no real two-phone test yet, the template isn't submitted, and no re-alert scheduler is
   configured (the webhooks run due re-alerts opportunistically). Callback verification (§7.4, P1) is
   not built.

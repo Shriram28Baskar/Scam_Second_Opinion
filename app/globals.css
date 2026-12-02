@@ -1,159 +1,1090 @@
+/* Signpainter's Board: the page is a painted warning board (.impeccable/surfaces/app-page-tsx.md).
+   Anek (Ek Type, SIL OFL 1.1, public/fonts/OFL.txt), self-hosted. The Latin cut is variable in width and
+   weight; the Devanagari and Tamil display cuts are static 700 and load only when those scripts appear.
+   All three "Anek Sign" faces must declare identical weight and stretch ranges. Browsers pick one group of
+   faces by those descriptors before splitting by unicode-range: a script face left at 700 / 100% is never
+   chosen for 78% / 800 lettering, and one with a narrower range than the Latin face wins the match and
+   pushes Latin to a system font. The static cuts render at their true 700 (stretch is never synthesised,
+   and the 800 claim stops synthetic bold). */
+
+@font-face {
+  font-family: "Anek Sign";
+  src: url("/fonts/anek-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Anek Sign";
+  src: url("/fonts/anek-devanagari.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+1CD0-1CF4, U+1CF7-1CF9, U+200C-200D, U+20A8, U+20B9, U+20F0, U+25CC, U+A830-A839, U+A8E0-A8FF;
+}
+@font-face {
+  font-family: "Anek Sign";
+  src: url("/fonts/anek-tamil.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+0964-0965, U+0B82-0BFA, U+200C-200D, U+20B9, U+25CC;
+}
+@font-face {
+  font-family: "Anek Text";
+  src: url("/fonts/anek-latin.woff2") format("woff2");
+  font-weight: 100 800;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 :root {
-  --bg: #f6f4ef;
-  --ink: #1d1b18;
-  --muted: #5d5850;
-  --card: #ffffff;
-  --line: #e2ddd2;
-  --brand: #1f4e79;
-  --scam: #b3261e;
-  --likely: #b35c00;
-  --unsure: #6b5900;
-  --clear: #1e6b3a;
-  --radius: 14px;
+  /* Enamel on tin, daylight: the sign a family reads at a shop front or on a phone in the sun.
+     One scheme on purpose: the yellow board is the identity, so there is no dark variant. */
+  --board: #f2b705;
+  --text: #141414;
+  --text-soft: #3b3000;
+  --sign: #141414;
+  --shade: #ffffff;
+  --script: #b3121d;
+  --script-shade: #141414;
+  --panel: #ffffff;
+  --panel-text: #141414;
+  --panel-soft: #4a463d;
+  --line: #141414;
+  --rule-soft: rgb(20 20 20 / 0.28);
+  --tint: #fff3c4;
+  --red: #b3121d;
+  --red-deep: #8e0e17;
+  --orange: #a33f00;
+  --green: #17573a;
+  --caution-bg: #141414;
+  --caution-fg: #f2b705;
+  --night-bg: #141414;
+  --night-text: #f5f1e6;
+  --night-sign: #f2b705;
+  --focus: #141414;
+  --frame: clamp(6px, 0.9vw, 10px);
+  --gutter: clamp(20px, 5vw, 72px);
+  --display: "Anek Sign", "Noto Sans Devanagari", "Nirmala UI", "Noto Sans Tamil", system-ui, sans-serif;
+  --body: "Anek Text", "Noto Sans Devanagari", "Nirmala UI", "Noto Sans Tamil", system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #161513;
-    --ink: #f1eee8;
-    --muted: #b5afa4;
-    --card: #211f1c;
-    --line: #3a3631;
-    --brand: #8cb8e3;
-    --scam: #ff8a80;
-    --likely: #ffb74d;
-    --unsure: #e6d36b;
-    --clear: #7fd69c;
-    color-scheme: dark;
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-color: var(--text) var(--board);
+  -webkit-text-size-adjust: 100%;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
   }
 }
 
-* { box-sizing: border-box; }
-
 body {
   margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font: 18px/1.55 system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif;
+  background: var(--board);
+  color: var(--text);
+  font-family: var(--body);
+  font-size: 1.125rem;
+  line-height: 1.55;
+  font-synthesis-weight: none;
+  caret-color: var(--red);
+  text-rendering: optimizeLegibility;
 }
 
-.page { max-width: 820px; margin: 0 auto; padding: 32px 20px 64px; }
-.hero h1 { font-size: clamp(1.6rem, 4vw, 2.3rem); line-height: 1.2; margin: 0.2em 0 0.4em; }
-.eyebrow { color: var(--brand); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 0.85rem; margin: 0; }
-.lede { color: var(--muted); margin: 0 0 24px; }
+::selection {
+  background: var(--text);
+  color: var(--board);
+}
 
-.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin: 16px 0; }
-.label { display: block; font-weight: 600; margin-bottom: 8px; }
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 0.09em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -100px;
+  z-index: 10;
+  background: var(--panel);
+  color: var(--panel-text);
+  border: 3px solid var(--line);
+  padding: 10px 16px;
+  font-weight: 700;
+}
+.skip:focus {
+  top: 12px;
+}
+
+/* ---------- Lettering ---------- */
+
+.sign {
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 78%;
+  color: var(--sign);
+  margin: 0;
+  line-height: 0.95;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+.sign-en {
+  display: block;
+  text-transform: uppercase;
+  font-size: clamp(2.7rem, 6.6vw, 5.75rem);
+  text-shadow: 0.045em 0.045em 0 var(--shade);
+}
+.sign-hi,
+.sign-ta {
+  display: block;
+  font-weight: 700;
+  color: var(--script);
+  text-shadow: 0.035em 0.035em 0 var(--script-shade);
+  line-height: 1.3;
+  margin-top: 0.35em;
+}
+.sign-hi {
+  font-size: clamp(1.9rem, 4.3vw, 3.7rem);
+}
+.sign-ta {
+  font-size: clamp(1.6rem, 3.5vw, 3.05rem);
+  margin-top: 0.15em;
+}
+.sign-md {
+  text-transform: uppercase;
+  font-size: clamp(2rem, 4.4vw, 3.6rem);
+  text-shadow: 0.045em 0.045em 0 var(--shade);
+}
+
+.paint-rule {
+  border: 0;
+  height: var(--frame);
+  background: var(--line);
+  margin: clamp(20px, 3vw, 32px) 0;
+  /* A brushed edge, not a ruler: the stroke thins out at its end. */
+  clip-path: polygon(0 0, 100% 15%, 97% 100%, 0 100%);
+}
+
+/* ---------- Nameplate ---------- */
+
+.nameplate {
+  background: var(--night-bg);
+  color: var(--night-text);
+  --focus: var(--night-sign);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 28px;
+  padding: 12px var(--gutter);
+}
+.brand {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--night-sign);
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 80%;
+  text-transform: uppercase;
+  font-size: 1.35rem;
+  letter-spacing: 0.01em;
+}
+.nameplate nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.nameplate nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.nameplate nav a:hover {
+  text-decoration: underline;
+}
+.nameplate .nav-paid {
+  color: var(--night-sign);
+  text-decoration: underline;
+}
+
+/* ---------- Boards (sections) ---------- */
+
+.board {
+  position: relative;
+  padding: clamp(40px, 7vw, 96px) var(--gutter);
+}
+.board + .board {
+  border-top: var(--frame) solid var(--line);
+}
+.board > * {
+  max-width: 1240px;
+  margin-inline: auto;
+}
+
+.hero,
+.framed {
+  margin: clamp(12px, 2vw, 28px);
+  border: var(--frame) solid var(--line);
+  box-shadow: inset 0 0 0 7px var(--board), inset 0 0 0 10px var(--line);
+}
+.board.framed + .board,
+.board + .board.framed {
+  border-top-width: var(--frame);
+}
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
+  gap: clamp(28px, 4.5vw, 64px);
+  align-items: start;
+  padding: clamp(36px, 5vw, 72px) clamp(20px, 4.5vw, 64px);
+}
+.hero > * {
+  max-width: none;
+  margin: 0;
+}
+.hero-copy {
+  position: sticky;
+  top: 28px;
+}
+.screw {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.screw::after {
+  content: "";
+  position: absolute;
+  inset: 5px 1px auto;
+  height: 2px;
+  background: var(--board);
+  transform: rotate(-35deg);
+}
+.screw.tl { top: 10px; left: 10px; }
+.screw.tr { top: 10px; right: 10px; }
+.screw.bl { bottom: 10px; left: 10px; }
+.screw.br { bottom: 10px; right: 10px; }
+
+.lede {
+  font-size: clamp(1.1rem, 1.5vw, 1.3rem);
+  max-width: 38ch;
+  margin: 0;
+  color: var(--text);
+}
+
+/* ---------- The checker panel (enamel plate screwed onto the board) ---------- */
+
+.card {
+  background: var(--panel);
+  color: var(--panel-text);
+  border: calc(var(--frame) * 0.7) solid var(--line);
+  border-radius: 6px;
+  padding: clamp(18px, 2.4vw, 30px);
+  margin: 0 0 18px;
+}
+.card .muted,
+.muted {
+  color: var(--panel-soft);
+}
+.small {
+  font-size: 0.85rem;
+}
+.label {
+  display: block;
+  font-family: var(--display);
+  font-weight: 700;
+  font-stretch: 88%;
+  font-size: 1.25rem;
+  line-height: 1.2;
+  margin-bottom: 10px;
+}
 textarea {
-  width: 100%; font: inherit; color: inherit; background: transparent; border: 1px solid var(--line);
-  border-radius: 10px; padding: 12px; resize: vertical; min-height: 140px;
+  width: 100%;
+  font: inherit;
+  font-size: 1.125rem;
+  color: inherit;
+  background: var(--panel);
+  border: 3px solid var(--line);
+  border-radius: 4px;
+  padding: 14px;
+  resize: vertical;
+  min-height: 150px;
 }
-textarea:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible, a:focus-visible {
-  outline: 3px solid var(--brand); outline-offset: 2px;
+textarea::placeholder {
+  color: var(--panel-soft);
 }
-.samples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
-.chip {
-  font: inherit; font-size: 0.85rem; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
-  background: transparent; color: inherit; cursor: pointer;
-}
-.chip:hover { border-color: var(--brand); }
-.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: inherit; }
-.primary {
-  margin-left: auto; font: inherit; font-weight: 700; padding: 12px 28px; border: 0; border-radius: 10px;
-  background: var(--brand); color: var(--card); cursor: pointer; min-height: 48px;
-}
-.primary:disabled { opacity: 0.55; cursor: not-allowed; }
-
-.verdict { border-width: 2px; border-left-width: 10px; }
-.v-scam { border-color: var(--scam); }
-.v-likely { border-color: var(--likely); }
-.v-unsure { border-color: var(--unsure); }
-.v-clear { border-color: var(--clear); }
-.verdict-title { font-size: 1.6rem; margin: 0 0 8px; }
-.v-scam .verdict-title { color: var(--scam); }
-.v-likely .verdict-title { color: var(--likely); }
-.v-unsure .verdict-title { color: var(--unsure); }
-.v-clear .verdict-title { color: var(--clear); }
-.reasons { margin: 8px 0; padding-left: 1.2em; }
-.reasons li { margin: 4px 0; }
-.action { font-weight: 700; font-size: 1.1rem; margin: 12px 0 4px; }
-.body { color: var(--muted); margin: 4px 0 12px; }
-.emergency {
-  background: var(--scam); color: var(--card); padding: 12px 14px; border-radius: 10px; font-weight: 700; margin: 0 0 12px;
-}
-.note { border-left: 4px solid var(--unsure); padding-left: 10px; }
-
-.more summary { cursor: pointer; font-weight: 700; color: var(--brand); padding: 8px 0; min-height: 44px; display: flex; align-items: center; }
-.section h4 { margin: 16px 0 6px; }
-.section ul { margin: 0; padding-left: 1.2em; }
-.section li { margin: 6px 0; }
-.meta { display: block; color: var(--muted); font-size: 0.8rem; }
-.table-wrap { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
-th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-.mono { font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
-.req { color: var(--brand); font-weight: 700; }
-.muted { color: var(--muted); }
-.small { font-size: 0.8rem; }
-.paid a { color: var(--scam); font-weight: 700; text-decoration: none; }
-.paid a:hover { text-decoration: underline; }
-.error { border-color: var(--scam); }
-.how ol { padding-left: 1.2em; }
-.how li { margin: 8px 0; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .verdict { animation: rise 180ms ease-out; }
-  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+textarea:disabled {
+  opacity: 0.5;
 }
 
-/* Screenshot input */
 .drop {
-  margin: 12px 0 0; padding: 16px; border: 2px dashed var(--line); border-radius: 10px;
-  display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; position: relative;
+  margin: 14px 0 0;
+  padding: 14px 16px;
+  border: 3px dashed var(--line);
+  border-radius: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
 }
-.drop:focus-within, .drop:hover { border-color: var(--brand); }
-.drop.has-file { border-style: solid; border-color: var(--brand); }
-.drop-label { font-weight: 600; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
-.file { font: inherit; font-size: 0.9rem; max-width: 100%; min-height: 44px; }
-.file:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
-.field-error { color: var(--scam); font-weight: 600; margin: 8px 0 0; }
-.link-button {
-  font: inherit; background: none; border: 0; padding: 8px 4px; min-height: 44px; color: var(--brand);
-  text-decoration: underline; cursor: pointer;
+.drop:hover,
+.drop:focus-within {
+  background: var(--tint);
 }
-.link-button:disabled { opacity: 0.55; cursor: not-allowed; }
-textarea:disabled { opacity: 0.5; }
+.drop.has-file {
+  border-style: solid;
+  justify-content: space-between;
+  background: var(--tint);
+}
+.drop-icon {
+  flex: none;
+}
+.drop-label {
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 14rem;
+}
+.file {
+  font: inherit;
+  font-size: 0.95rem;
+  max-width: 100%;
+  min-height: 44px;
+}
+.file::file-selector-button {
+  font: inherit;
+  font-weight: 700;
+  padding: 8px 14px;
+  margin-right: 12px;
+  border: 2px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--panel-text);
+  cursor: pointer;
+}
+.field-error {
+  color: var(--red);
+  font-weight: 700;
+  margin: 10px 0 0;
+}
 
-/* The confirm question: the one thing to answer before anything else (§6.3a.4) */
-.confirm { border: 3px solid var(--brand); }
-.confirm h3 { font-size: 1.3rem; margin: 0 0 12px; }
-.confirm h3:focus { outline: none; }
-.confirm h3:focus-visible { outline: 3px solid var(--brand); outline-offset: 4px; }
-.confirm-values { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 8px; }
+.samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 16px 0;
+}
+.chip {
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 4px;
+  border: 2px solid var(--line);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease-out;
+}
+.chip:hover {
+  background: var(--board);
+  color: var(--text);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+select {
+  font: inherit;
+  font-size: 1rem;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  border: 3px solid var(--line);
+  background: var(--panel);
+  color: inherit;
+}
+
+.primary,
+.secondary {
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 82%;
+  text-transform: uppercase;
+  font-size: 1.3rem;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  min-height: 56px;
+  padding: 14px 30px;
+  border-radius: 6px;
+  border: 3px solid var(--line);
+  cursor: pointer;
+  transition: background-color 140ms ease-out, transform 140ms var(--ease-out);
+}
+.primary {
+  margin-left: auto;
+  background: var(--red);
+  color: #fff;
+}
+.primary:hover:not(:disabled) {
+  background: var(--red-deep);
+}
+.primary:active:not(:disabled),
+.secondary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.secondary {
+  background: var(--panel);
+  color: var(--panel-text);
+}
+.secondary:hover:not(:disabled) {
+  background: var(--tint);
+}
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.primary[aria-disabled="true"] {
+  opacity: 0.5;
+}
+.link-button {
+  font: inherit;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  padding: 8px 4px;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.link-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------- The verdict: painted onto its own sign ---------- */
+
+.verdict {
+  padding: 0;
+  overflow: hidden;
+  border-width: calc(var(--frame) * 0.8);
+}
+.verdict > *:not(.verdict-sign):not(.emergency) {
+  margin-inline: clamp(18px, 2.4vw, 28px);
+}
+.verdict-sign {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: clamp(16px, 2.2vw, 24px) clamp(18px, 2.4vw, 28px);
+  color: #fff;
+}
+.verdict-sign + :not(.emergency) {
+  margin-top: 18px;
+}
+.v-scam .verdict-sign { background: var(--red); }
+.v-likely .verdict-sign { background: var(--orange); }
+.v-unsure .verdict-sign { background: var(--caution-bg); color: var(--caution-fg); }
+.v-clear .verdict-sign { background: var(--green); }
+.verdict-sign svg {
+  flex: none;
+}
+.verdict-title {
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 84%;
+  font-size: clamp(2rem, 3.4vw, 3.1rem);
+  line-height: 1.02;
+  text-transform: uppercase;
+  margin: 0;
+  text-wrap: balance;
+}
+.verdict-title:lang(hi),
+.verdict-title:lang(ta) {
+  text-transform: none;
+  font-size: clamp(1.8rem, 3vw, 2.7rem);
+  line-height: 1.25;
+}
+.verdict-title:focus {
+  outline: none;
+}
+.verdict-title:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 4px;
+}
+.emergency {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: var(--red-deep);
+  color: #fff;
+  padding: 14px clamp(18px, 2.4vw, 28px);
+  font-weight: 700;
+  font-size: 1.1rem;
+  margin: 0 0 18px;
+  border-block: 3px solid var(--line);
+}
+.emergency svg {
+  flex: none;
+}
+.reasons {
+  margin: 0 0 8px;
+  padding-left: 1.2em;
+}
+.reasons li {
+  margin: 6px 0;
+}
+.reasons li::marker {
+  color: var(--red);
+}
+.action {
+  font-weight: 800;
+  font-size: 1.15rem;
+  margin: 14px 0 4px;
+}
+.body {
+  color: var(--panel-soft);
+  margin: 4px 0 14px;
+}
+.note {
+  border: 2px dashed var(--line);
+  background: var(--tint);
+  border-radius: 4px;
+  padding: 10px 12px;
+}
+.read summary,
+.more summary {
+  cursor: pointer;
+  font-weight: 700;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.read-text {
+  margin: 4px 0 14px;
+  padding: 10px 14px;
+  border: 2px solid var(--rule-soft);
+  background: var(--tint);
+  border-radius: 4px;
+  white-space: pre-wrap;
+}
+.section h4 {
+  font-family: var(--display);
+  font-weight: 700;
+  font-stretch: 88%;
+  font-size: 1.15rem;
+  margin: 20px 0 6px;
+}
+.section ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.section li {
+  margin: 8px 0;
+}
+.meta {
+  display: block;
+  color: var(--panel-soft);
+  font-size: 0.82rem;
+}
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+th,
+td {
+  text-align: left;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+}
+th {
+  border-bottom: 2px solid var(--line);
+}
+.mono {
+  font-family: ui-monospace, Consolas, monospace;
+  word-break: break-all;
+}
+.req {
+  color: var(--red);
+  font-weight: 800;
+}
+.paid {
+  margin: 18px 0 6px;
+}
+.paid a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--red);
+  font-weight: 800;
+  min-height: 44px;
+}
+.verdict > .small:last-child {
+  margin-bottom: 20px;
+}
+.error {
+  border-color: var(--red);
+  font-weight: 700;
+}
+
+/* The confirm question: the one thing to answer before anything else (§6.3a.4). */
+.confirm {
+  border-color: var(--line);
+  background: var(--panel);
+}
+.confirm h3 {
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 86%;
+  font-size: 1.45rem;
+  line-height: 1.15;
+  margin: 0 0 14px;
+}
+.confirm h3:focus {
+  outline: none;
+}
+.confirm h3:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+.confirm-values {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
 .confirm-values li {
-  font-size: 1.15rem; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line);
+  font-size: 1.15rem;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--tint);
+  border: 2px solid var(--line);
   letter-spacing: 0.02em;
 }
-.confirm-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.confirm-actions .primary { margin-left: 0; }
-.secondary {
-  font: inherit; font-weight: 700; padding: 12px 22px; border-radius: 10px; min-height: 48px; cursor: pointer;
-  background: transparent; color: var(--brand); border: 2px solid var(--brand);
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
 }
-.secondary:disabled { opacity: 0.55; cursor: not-allowed; }
-.confirm-type { display: grid; gap: 8px; }
-.confirm-type label { font-weight: 600; }
+.confirm-actions .primary {
+  margin-left: 0;
+}
+.confirm-type {
+  display: grid;
+  gap: 8px;
+}
+.confirm-type label {
+  font-weight: 700;
+}
 .confirm-type input {
-  font: inherit; font-size: 1.1rem; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px;
-  background: transparent; color: inherit; min-height: 48px; width: 100%;
+  font: inherit;
+  font-size: 1.1rem;
+  padding: 10px 12px;
+  border: 3px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: inherit;
+  min-height: 48px;
+  width: 100%;
 }
-.confirm-type input:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
-.read summary { cursor: pointer; color: var(--brand); font-weight: 600; min-height: 44px; display: flex; align-items: center; }
-.read-text { margin: 4px 0 12px; padding: 8px 12px; border-left: 4px solid var(--line); white-space: pre-wrap; color: var(--muted); }
+
+/* ---------- What we check: the rate board ---------- */
+
+.rate-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px clamp(24px, 5vw, 72px);
+  align-items: end;
+  margin-bottom: clamp(24px, 3.5vw, 44px);
+}
+.rate-head p {
+  margin: 0;
+  max-width: 44ch;
+  font-size: 1.15rem;
+}
+.rate-list {
+  list-style: none;
+  padding: 0;
+  margin-top: 0;
+  margin-bottom: 0;
+  border-top: 3px solid var(--line);
+}
+.rate-list li {
+  display: grid;
+  grid-template-columns: minmax(11rem, 17rem) minmax(2rem, 1fr) minmax(0, 30rem);
+  column-gap: 14px;
+  align-items: baseline;
+  padding: 14px 0;
+  border-bottom: 2px solid var(--line);
+}
+.rate-name {
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 80%;
+  text-transform: uppercase;
+  font-size: clamp(1.15rem, 1.7vw, 1.45rem);
+  line-height: 1.1;
+}
+.rate-leader {
+  border-bottom: 3px dotted var(--line);
+  align-self: center;
+  transform: translateY(0.35em);
+}
+.rate-asks {
+  font-weight: 600;
+}
+.rate-source {
+  grid-column: 3;
+  color: var(--text-soft);
+  font-size: 0.95rem;
+}
+
+/* ---------- How we decide: the night board ---------- */
+
+.night {
+  background: var(--night-bg);
+  color: var(--night-text);
+  --focus: var(--night-sign);
+}
+.night .sign {
+  color: var(--night-sign);
+  text-shadow: none;
+}
+.rules {
+  list-style: none;
+  padding: 0;
+  margin-top: clamp(24px, 3.5vw, 44px);
+  margin-bottom: 0;
+  display: grid;
+  gap: clamp(20px, 3vw, 34px);
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  max-width: 1240px;
+}
+.rules li {
+  font-size: clamp(1.1rem, 1.5vw, 1.3rem);
+  padding-top: clamp(18px, 2.4vw, 26px);
+  border-top: 2px solid currentColor;
+}
+.rules strong {
+  display: block;
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 80%;
+  text-transform: uppercase;
+  font-size: clamp(1.6rem, 2.8vw, 2.4rem);
+  line-height: 1;
+  margin-bottom: 8px;
+  color: var(--night-sign);
+}
+
+/* ---------- Family ---------- */
+
+.family {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: clamp(28px, 5vw, 72px);
+  align-items: start;
+}
+.family > * {
+  max-width: none;
+  margin: 0;
+}
+.family-copy p {
+  max-width: 46ch;
+  font-size: 1.15rem;
+  margin: 18px 0 0;
+}
+.family-copy .aside {
+  font-size: 1rem;
+  color: var(--text-soft);
+  border-top: 2px solid var(--line);
+  padding-top: 12px;
+  margin-top: 24px;
+}
+.chat {
+  margin: 0;
+}
+.chat figcaption {
+  font-weight: 700;
+  font-size: 0.95rem;
+  margin-bottom: 12px;
+}
+.chat-thread {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.bubble {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 3px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--panel-text);
+  max-width: 34rem;
+}
+.from-elder {
+  justify-self: start;
+  margin-right: clamp(0px, 6vw, 72px);
+}
+.from-bot {
+  justify-self: end;
+  margin-left: clamp(0px, 6vw, 72px);
+}
+.to-guardian {
+  justify-self: start;
+  background: var(--night-bg);
+  color: var(--night-text);
+}
+.who {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--panel-soft);
+}
+.to-guardian .who {
+  color: inherit;
+  opacity: 0.85;
+}
+.bubble-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 86%;
+  font-size: 1.2rem;
+  line-height: 1.2;
+}
+.from-bot .bubble-title {
+  color: var(--red);
+}
+.to-guardian .bubble-title {
+  color: var(--night-sign);
+}
+
+/* ---------- Already paid: the danger board ---------- */
+
+.danger {
+  background: var(--red);
+  color: #fff;
+  --focus: #fff;
+}
+.danger .sign {
+  color: #fff;
+  text-shadow: 0.045em 0.045em 0 #141414;
+}
+.danger > p {
+  font-size: 1.2rem;
+  margin-top: 20px;
+  margin-bottom: 0;
+}
+.paid-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 28px;
+  align-items: center;
+  margin-top: 28px;
+}
+.call {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  color: #8e0e17;
+  border: 4px solid #141414;
+  border-radius: 6px;
+  padding: 14px 28px;
+  min-height: 64px;
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 80%;
+  text-transform: uppercase;
+  font-size: 1.7rem;
+  text-decoration: none;
+}
+.call:hover {
+  background: #fff3c4;
+}
+.report {
+  font-weight: 700;
+  font-size: 1.15rem;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---------- Footer ---------- */
+
+.foot {
+  background: var(--night-bg);
+  color: var(--night-text);
+  padding: 28px var(--gutter);
+  font-size: 0.95rem;
+}
+.foot p {
+  max-width: 1240px;
+  margin: 4px auto;
+}
+
+/* ---------- Motion: one authored moment ---------- */
 
 @media (prefers-reduced-motion: no-preference) {
-  .confirm { animation: rise 180ms ease-out; }
+  /* The verdict is painted on: one brush stroke left to right. The card itself is visible from the start. */
+  .verdict-sign {
+    animation: paint 620ms var(--ease-out) both;
+  }
+  @keyframes paint {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+}
+
+/* ---------- Small screens ---------- */
+
+@media (max-width: 900px) {
+  .hero,
+  .family,
+  .rate-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero {
+    margin: 10px;
+    gap: 22px;
+  }
+  /* On a phone the checker comes straight after the headline; the explanation follows it. */
+  .hero-copy {
+    display: contents;
+  }
+  .hero .sign { order: 1; }
+  .hero .paint-rule { display: none; }
+  .hero-checker { order: 2; }
+  .hero .lede { order: 3; }
+  textarea { min-height: 120px; }
+  .rate-list li {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+  }
+  .rate-leader {
+    display: none;
+  }
+  .rate-source {
+    grid-column: 1;
+  }
+}
+@media (max-width: 520px) {
+  .nameplate {
+    padding-block: 8px 0;
+  }
+  .nameplate nav {
+    gap: 0 16px;
+  }
+  .nameplate .nav-paid {
+    order: -1;
+  }
+  .hero-copy {
+    position: static;
+  }
+  .screw {
+    width: 12px;
+    height: 12px;
+  }
+  .screw::after {
+    inset: 3px 1px auto;
+  }
+  .primary {
+    margin-left: 0;
+    width: 100%;
+  }
+  .call {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (forced-colors: active) {
+  .verdict-sign,
+  .emergency,
+  .call {
+    border: 2px solid CanvasText;
+  }
+  .sign,
+  .sign-en,
+  .sign-hi,
+  .sign-ta {
+    text-shadow: none;
+  }
+}
+
+/* Screws on the dark boards are painted in the board's yellow so they still read. */
+.night .screw,
+.danger .screw {
+  background: var(--board);
+}
+.night .screw::after,
+.danger .screw::after {
+  background: var(--line);
+}
+
+.verdict {
+  scroll-margin-top: 16px;
 }

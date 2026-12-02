@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ComponentType } from "react";
+import { AskIcon, ImageIcon, PhoneIcon, SirenIcon, StopIcon, TickIcon, WarnIcon, withoutLeadingEmoji } from "./icons";
 
 type Line = { code: string; text: string; reliability: string; finding: string; source: { name: string; asOf?: string }; limitations: string[] };
 type Report = {
   verdict: "SCAM" | "LIKELY_SCAM" | "CANT_VERIFY" | "NO_SIGNS_FOUND";
+  language: "en" | "hi" | "ta";
   title: string;
   body: string;
   reasons: string[];
@@ -17,6 +19,7 @@ type Report = {
   pendingConfirmation: { kind: string; value: string }[];
   confirmPrompt?: { question: string; yes: string; no: string; skip: string; typeHint: string };
   readFromImageLabel: string;
+  labels: { more: string; proof: string; warningSigns: string; couldntCheck: string; conflicting: string };
   paidHelp: string;
   footer: string;
 };
@@ -62,6 +65,14 @@ const SAMPLES: { label: string; text: string }[] = [
   },
 ];
 
+// The painted sign carries the verdict in words and shape; colour is the third channel, never the only one.
+const VERDICT_ICON: Record<Report["verdict"], ComponentType<{ size?: number }>> = {
+  SCAM: StopIcon,
+  LIKELY_SCAM: WarnIcon,
+  CANT_VERIFY: AskIcon,
+  NO_SIGNS_FOUND: TickIcon,
+};
+
 const VERDICT_CLASS: Record<Report["verdict"], string> = {
   SCAM: "v-scam",
   LIKELY_SCAM: "v-likely",
@@ -96,6 +107,7 @@ export default function Checker() {
   const correctionId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const questionRef = useRef<HTMLHeadingElement>(null);
+  const verdictRef = useRef<HTMLHeadingElement>(null);
 
   const ok = result && "report" in result ? result : null;
   const r = ok?.report;
@@ -106,6 +118,18 @@ export default function Checker() {
   useEffect(() => {
     if (questionToken) questionRef.current?.focus();
   }, [questionToken]);
+
+  // A new verdict: move focus to its heading so screen-reader and keyboard users land on the answer
+  // (instead of a live region reading the whole card). The confirm question, when present, wins.
+  const verdictKey = r && !questionToken ? `${r.verdict}:${ok?.ms}` : null;
+  useEffect(() => {
+    const h = verdictRef.current;
+    if (!verdictKey || !h) return;
+    // Focus without the browser's minimal scroll, then bring the whole painted sign into view.
+    h.focus({ preventScroll: true });
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    h.closest("article")?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+  }, [verdictKey]);
 
   function pickImage(f: File | null | undefined) {
     setImageError("");
@@ -195,6 +219,7 @@ export default function Checker() {
             </>
           ) : (
             <>
+              <ImageIcon size={28} className="drop-icon" />
               <label htmlFor={fileId} className="drop-label">
                 Or check a screenshot
                 <span className="muted small"> PNG, JPEG or WebP, up to 4 MB. Drop it here or tap to choose.</span>
@@ -223,16 +248,23 @@ export default function Checker() {
           <select id={langId} value={language} onChange={(e) => setLanguage(e.target.value as typeof language)}>
             <option value="">Same as the message</option>
             <option value="en">English</option>
-            <option value="hi">हिन्दी</option>
-            <option value="ta">தமிழ்</option>
+            <option value="hi" lang="hi">
+              हिन्दी
+            </option>
+            <option value="ta" lang="ta">
+              தமிழ்
+            </option>
           </select>
-          <button type="submit" className="primary" disabled={loading || (!image && !text.trim())}>
-            {loading ? "Checking… 🔍" : image ? "Check screenshot" : "Check it"}
+          <button type="submit" className="primary" disabled={loading}>
+            {loading ? "Checking…" : image ? "Check screenshot" : "Check it"}
           </button>
         </div>
       </form>
 
-      <div aria-live="polite">
+      <p className="sr-only" role="status">
+        {loading ? "Checking…" : ""}
+      </p>
+      <div>
         {result && "error" in result && (
           <div className="card error" role="alert">
             {errorText(result)}
@@ -285,13 +317,19 @@ export default function Checker() {
         )}
 
         {r && ok && (
-          <article className={`card verdict ${VERDICT_CLASS[r.verdict]}`}>
+          <article className={`card verdict ${VERDICT_CLASS[r.verdict]}`} lang={r.language}>
+            <div className="verdict-sign">
+              <VerdictIcon verdict={r.verdict} />
+              <h3 className="verdict-title" ref={verdictRef} tabIndex={-1}>
+                {withoutLeadingEmoji(r.title)}
+              </h3>
+            </div>
             {r.emergency && (
               <p className="emergency" role="alert">
-                🚨 {r.emergency}
+                <SirenIcon size={26} />
+                <span>{r.emergency}</span>
               </p>
             )}
-            <h3 className="verdict-title">{r.title}</h3>
             {r.reasons.length > 0 && (
               <ul className="reasons">
                 {r.reasons.map((x) => (
@@ -314,12 +352,12 @@ export default function Checker() {
             )}
 
             <details className="more">
-              <summary>Tell me more</summary>
-              {r.proof.length > 0 && <Section title="Proof" lines={r.proof} />}
-              {r.warningSigns.length > 0 && <Section title="Warning signs" lines={r.warningSigns} />}
+              <summary>{r.labels.more}</summary>
+              {r.proof.length > 0 && <Section title={r.labels.proof} lines={r.proof} />}
+              {r.warningSigns.length > 0 && <Section title={r.labels.warningSigns} lines={r.warningSigns} />}
               {r.couldntCheck.length > 0 && (
                 <div className="section">
-                  <h4>Couldn&apos;t check</h4>
+                  <h4>{r.labels.couldntCheck}</h4>
                   <ul>
                     {r.couldntCheck.map((x) => (
                       <li key={x}>{x}</li>
@@ -329,7 +367,7 @@ export default function Checker() {
               )}
               {r.conflicting.length > 0 && (
                 <div className="section">
-                  <h4>Conflicting signals</h4>
+                  <h4>{r.labels.conflicting}</h4>
                   <ul>
                     {r.conflicting.map((x) => (
                       <li key={x}>{x}</li>
@@ -337,7 +375,8 @@ export default function Checker() {
                   </ul>
                 </div>
               )}
-              <div className="section">
+              {/* Technical detail: English only for now, marked as such for screen readers. */}
+              <div className="section" lang="en">
                 <h4>Every check we ran</h4>
                 <div className="table-wrap">
                   <table>
@@ -381,7 +420,10 @@ export default function Checker() {
             </details>
 
             <p className="paid">
-              <a href="tel:1930">📞 {r.paidHelp}</a>
+              <a href="tel:1930">
+                <PhoneIcon size={22} />
+                <span>{r.paidHelp}</span>
+              </a>
             </p>
             <p className="muted small">{r.footer}</p>
           </article>
@@ -389,6 +431,11 @@ export default function Checker() {
       </div>
     </section>
   );
+}
+
+function VerdictIcon({ verdict }: { verdict: Report["verdict"] }) {
+  const I = VERDICT_ICON[verdict];
+  return <I size={40} />;
 }
 
 function Section({ title, lines }: { title: string; lines: Line[] }) {
