@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { t } from "../lib/i18n";
 import Checker from "./Checker";
 import { MarkIcon, PhoneIcon, StopIcon, withoutLeadingEmoji } from "./icons";
@@ -172,6 +173,9 @@ export default function HomePage() {
       <footer className="foot">
         <p>{t("en", "ui.footer")}</p>
         <p>The example messages and the conversation on this page are made up for demonstration.</p>
+        <p>
+          <Link href="/privacy">Privacy: what happens to your message</Link>
+        </p>
       </footer>
     </div>
   );

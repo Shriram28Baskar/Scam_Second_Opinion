@@ -1,0 +1,196 @@
+# Scam Second Opinion
+
+**A WhatsApp-first scam checker for Indian families.** A parent forwards a suspicious message, screenshot, link or voice
+note and gets a plain verdict in English, Hindi or Tamil within seconds, backed by evidence the bot can show: SEBI's
+register, RBI's alert list, a website's age, Google Safe Browsing, sideloaded APKs and known scam tactics. If it looks
+dangerous, a family member they chose is alerted. If money is already gone, the bot starts the golden hour: call 1930,
+a ready-to-file complaint, and every guardian paged.
+
+> One-sentence demo: *Amma forwarded a fake SEBI stock-tips group in Tamil, the bot proved the registration number
+> wasn't on SEBI's list, and her daughter got an alert seconds later.*
+
+**Status: a free-tier demo prototype.** It runs on free tiers only (Gemini API, Vercel Hobby, Supabase free plan) and has
+been tested only with synthetic and public data. Google may use what is sent to the Gemini free tier to improve its
+products, so this deployment must not receive real private messages. Real public traffic would need Gemini's paid tier
+first (see [Limitations](#limitations)).
+
+---
+
+## How we decide
+
+The bot says **"this is a scam" only when a hard, checkable fact proves it**, and it never says "safe".
+
+| Verdict | When |
+|---|---|
+| **SCAM** | At least one *hard* fact that isn't an AI guess: it asks for your OTP, a "SEBI-registered" number isn't on SEBI's list, a link is on Google's malware list… |
+| **LIKELY SCAM** | Several strong warning signs add up |
+| **CAN'T VERIFY** | Something looks wrong, or a check couldn't finish (we say which one) |
+| **NO SIGNS FOUND** | Every check ran and found nothing. Not "safe": just nothing found |
+
+The rules behind that (spec §6.3a, §6.5):
+
+- **The AI can raise the alarm but never lower it.** The verdict is `max(FLOOR, MODEL_ADJUSTED)`. FLOOR comes only from
+  non-model evidence and coverage; the model's reading of tactics can only push the verdict up.
+- **AI evidence is never "hard".** Only a deterministic rule or an official source can prove a scam.
+- **Every gap is named.** A check that failed or timed out makes coverage incomplete, and the reply says what we
+  couldn't check. That's why the bot can't say "no warning signs" unless every check ran.
+- **Unverified sources can't prove anything** (rule C8). A source counts only after a person verified it
+  ([docs/SOURCE_VERIFICATION.md](docs/SOURCE_VERIFICATION.md)).
+- **Values read from a screenshot or voice note aren't trusted until you confirm them.** When the verdict depends on one
+  (a registration number, a link), the bot asks one question: "I read INH000012345. Is that right?"
+- **Emergencies come first.** Secrecy ("don't tell your family"), a "digital arrest" video call or a screen-sharing app
+  triggers the emergency line and, if the family agreed, an immediate alert, before any question.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Channels
+    WA[WhatsApp webhook] --> Core
+    TG[Telegram webhook] --> Core
+    WEB["Web checker (/)"] --> API["/api/check"]
+  end
+  Core[Chat core: commands, language, confirm question] --> P
+  API --> P
+  subgraph P[Detection pipeline]
+    N[Normalise + detect language] --> X[Extract: URLs, phones, UPI, SEBI numbers, IFSC, amounts]
+    X --> R[Redact OTPs, cards, Aadhaar, PAN, accounts]
+    R --> C{Checks in parallel}
+    C --> D1[Deterministic rules]
+    C --> D2[SEBI / RBI snapshots]
+    C --> D3[RDAP, redirects, Safe Browsing]
+    C --> D4[Gemini tactic analysis]
+    D1 & D2 & D3 & D4 --> F[Provenance caps, coverage, fusion]
+  end
+  F --> V[Verdict + reasons + one action]
+  V --> G[Guardian loop: consent, alerts, re-alerts, golden hour]
+  V --> DB[(Supabase: masked check records, 30-day retention)]
+  IMG[Screenshot] -.Gemini vision.-> X
+  VOICE[Voice note] -.Sarvam STT / Gemini.-> X
+  V -.Sarvam TTS.-> VOICE_REPLY[Voice reply]
+```
+
+- **Next.js 16 (App Router)** on Vercel: the web page, `/api/check`, the two webhooks and `/api/guardian/tick`.
+- **Supabase Postgres**: registry snapshots with provenance (§8.1), masked check records, chat sessions, guardian circles
+  and alerts. Every table is service-role only (anon/authenticated revoked), tested on PGlite.
+- **Gemini** (Interactions API, `store:false`): tactic analysis, screenshot reading, long voice notes. **Sarvam**:
+  speech-to-text under 30 s and voice replies.
+- Code map: `lib/pipeline` (extract → checks → fusion → reply), `lib/channels` (WhatsApp/Telegram core),
+  `lib/guardian` (consent, alerts, golden hour), `lib/registry` (SEBI/RBI ingest), `lib/eval` (the eval harness),
+  `supabase/migrations` 0001–0006.
+
+## Evaluation
+
+`npm run eval` runs the 392-item dataset (`eval/dataset`) with leakage checks (§12.1a), an ablation and every §12.2
+metric, and writes [`eval/report.md`](eval/report.md). The split is frozen (`split.json` + `split.lock.json`) and any
+tuning looks at the `tune` partition only.
+
+> **Partial run: 190 of 392 items.** The Gemini free tier's daily quota ran out; the run resumes from its cache after
+> each reset. Headline numbers use **confirmed labels only** (34 test items so far). The 152 hand-written benign and
+> adversarial labels are awaiting the owner's review, so false-alarm rates are not reported yet.
+
+| Metric (test, confirmed labels) | Full system | Target (§12.3) |
+|---|---|---|
+| Recall on scams (SCAM + LIKELY + CAN'T VERIFY) | 100.0% (34/34) | ≥ 95% |
+| Strict recall (SCAM + LIKELY) | 88.2% (30/34) | — |
+| Novel-script safety (held-out types not "no signs") | 100.0% (28/28) | ≥ 90% |
+| False alarms per 100 benign | not yet (no confirmed benign labels) | ≤ 5 |
+| Recall drop vs English | hi/Hinglish 0.0 pts, ta/Tanglish 0.0 pts | < 5 pts |
+
+Ablation (same items):
+
+| Config | Recall | Strict recall | Novel safety |
+|---|---|---|---|
+| (a) plain "is this a scam?" prompt | 100.0% (30/30, 4 errors) | 100.0% | 100.0% |
+| (b) + deterministic checks, no scripts | 100.0% | 58.8% | 100.0% |
+| (c) + script similarity | 100.0% | 88.2% | 100.0% |
+| (d) full system (+ confirm answers) | 100.0% | 88.2% | 100.0% |
+| (d′) FLOOR₀ (no model content at all) | 8.8% | 2.9% | 7.1% |
+
+How to read it honestly: on these 34 items a plain prompt already catches every scam; the pipeline's value is that its
+SCAM verdicts carry checkable proof and that it can't be talked down. Its cost shows up in false alarms, which aren't
+measured yet: on the *provisional* benign labels the full system raised about 50 alarms per 100 benign messages,
+mostly CAN'T VERIFY because unverified sources and an empty registry store leave coverage incomplete. Script similarity
+is **off** in production until its bounds are calibrated on the tune partition (100% of benign test messages currently
+cross the 0.75 bound).
+
+## Running it
+
+Requires Node 26 and npm 11.
+
+```bash
+npm install
+cp .env.example .env.local      # fill in what you have; every integration is optional
+npm run dev                      # http://localhost:3000
+```
+
+| Command | What it does |
+|---|---|
+| `npm run check` | typecheck, lint, unit tests, PGlite database tests, production build |
+| `node scripts/mutation-check.mjs` | breaks each safety rule on purpose; every mutation must be caught by a test |
+| `npm run test:e2e` | axe WCAG 2.2 AA checks in Chromium on the built pages (after `npm run build`; `npx playwright install chromium` once) |
+| `npm run eval` | the evaluation (resumes from cache) |
+| `npm run ingest -- --registry rbi_alert --fetch` | RBI alert list snapshot; SEBI uses `--file <downloaded list>` |
+| `npm run manifest` | re-pin hashes of the curated `data/` files after editing them |
+
+`/api/status` reports which integrations are configured, as booleans only.
+
+### Re-alerts and retention on Vercel Hobby
+
+Vercel Hobby only allows daily cron jobs, so there is no per-minute schedule in this repo. Two things drive
+`POST /api/guardian/tick` (re-alerts after 10 minutes, and the hourly retention purge):
+
+1. **Opportunistically from the webhooks**: any incoming WhatsApp or Telegram update ticks at most once a minute per
+   instance.
+2. **A free external pinger** (any scheduler that can send a POST with a header, every minute):
+   `POST https://<your-app>/api/guardian/tick` with `Authorization: Bearer <GUARDIAN_TICK_SECRET>`.
+
+Without the pinger, a re-alert waits for the next incoming message, and retention runs only when something ticks.
+
+## Security and privacy
+
+- Secrets are redacted before any AI call and before anything is stored; logs carry no message text, ids or numbers.
+- Users are identified by `HMAC(USER_ID_HMAC_KEY, chat id)`; channel addresses and phone numbers are AES-256-GCM
+  encrypted under `ADDRESS_ENC_KEY`.
+- Webhooks verify Meta's HMAC signature (constant time) and Telegram's secret header; URL fetches are SSRF-safe
+  (private ranges blocked, redirect budget); rate limits are durable in Postgres.
+- Plain-language notice: [`/privacy`](app/privacy/page.tsx). `delete my data` and `stop alerts` work in chat.
+
+### Compromise runbooks
+
+Rotate in the provider's console first, then update `.env.local` / Vercel env and redeploy.
+
+| Secret exposed | Do this | What it costs |
+|---|---|---|
+| `GEMINI_API_KEY`, `SARVAM_API_KEY`, `SAFE_BROWSING_API_KEY` | Revoke and reissue in Google AI Studio / Sarvam / Google Cloud | Nothing stored depends on them |
+| `SUPABASE_SECRET_KEY` | Create a new secret key in Supabase, deploy it, then delete the old one | Nothing |
+| `WHATSAPP_APP_SECRET` / `WHATSAPP_ACCESS_TOKEN` | Reset in Meta's app dashboard; redeploy | Webhooks fail signature checks until redeployed |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_WEBHOOK_SECRET` | Revoke via @BotFather, new secret, then `npm run telegram:webhook` | Same as above |
+| `GUARDIAN_TICK_SECRET` | New value in env and in the pinger | Missed ticks until both match |
+| `CHECK_TOKEN_KEY` | New value | Confirm questions already sent can't be answered (they expire anyway) |
+| `USER_ID_HMAC_KEY` | New value, then delete the old rows (`users`, `chat_sessions`, rate-limit windows) | Everyone looks new: circles and sessions are lost |
+| `ADDRESS_ENC_KEY` | New value, then delete circles and guardian addresses | Stored addresses can't be decrypted (no key versioning): families must re-invite |
+
+(Spec §6.3a.9's indicator-key runbook doesn't apply: community indicators were cut from this build.)
+
+## Limitations
+
+- **Free-tier prototype.** Synthetic and public data only. Gemini's free tier may use inputs to improve Google's
+  products; real traffic needs the paid tier. Free quotas (about 500 requests a day on the model we use) also cap
+  throughput: when they run out, tactic analysis fails, coverage becomes incomplete and a message the rules can't
+  prove is reported as at least CAN'T VERIFY, never as NO SIGNS FOUND.
+- **Sources not yet verified** by a person, so SEBI, RBI, Safe Browsing and look-alike evidence is capped (C8) and a
+  message with a link can't reach NO SIGNS FOUND. The SEBI snapshot needs the owner's downloaded lists.
+- **Eval incomplete** (190/392) and benign labels unreviewed; no false-alarm rate yet.
+- **Hindi and Tamil text is machine-drafted** and needs a native speaker's review.
+- **Not built:** case-thread escalation (§6.6), community indicators (§6.3a.9), the guardian dashboard; callback
+  verification (§7.4) is planned after the demo.
+- **Voice:** spoken SEBI numbers in Hindi/Tamil are read only in the spellings measured so far, and always need
+  confirmation; no real screen-reader pass has been done (automated axe checks pass).
+- The WhatsApp alert template must be approved by Meta before alerts can reach a guardian outside the 24-hour window.
+
+## Docs
+
+[Spec](spec/SCAM_SECOND_OPINION_SPEC.md) · [Implementation plan and log](docs/IMPLEMENTATION_PLAN.md) ·
+[Status](docs/STATUS.md) · [Source verification](docs/SOURCE_VERIFICATION.md) ·
+[Guardian templates](docs/guardian-templates.md) · [Design](DESIGN.md)

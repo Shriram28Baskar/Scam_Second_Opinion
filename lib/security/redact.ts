@@ -38,9 +38,10 @@ export function verhoeffValid(digits: string): boolean {
 
 /**
  * A bank account number (9–18 digits, §6.2) within 20 non-digit characters after an account word
- * (a/c, acc, acct, account, खाता, கணக்கு). Shared by redact() and the §6.2 extractor so both agree.
+ * (a/c, acct, account as substrings, so "BankAccount"/"accountNo" count; "acc" as a whole word; खाता,
+ * கணக்கு). Shared by redact() and the §6.2 extractor so both agree.
  */
-export const ACCOUNT_NEAR_KEYWORD = /((?:a\/c|\bacc(?:oun)?t?\b|खाता|கணக்கு)[^0-9\n]{0,20})(\d{9,18})(?!\d)/giu;
+export const ACCOUNT_NEAR_KEYWORD = /((?:a\/c|acct|account|\bacc\b|खाता|கணக்கு)[^0-9\n]{0,20})(\d{9,18})(?!\d)/giu;
 
 export const mask = (s: string) => (s.length <= 4 ? "****" : `${"*".repeat(Math.max(4, s.length - 4))}${s.slice(-4)}`);
 

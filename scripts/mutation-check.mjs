@@ -91,13 +91,16 @@ const MUTATIONS = [
   // ── Step 3 code/spec gaps (2026-12-14) ──
   { id: "s3-upi-category-suffix", file: "lib/pipeline/checks/rules.ts", from: String.raw` && /^[a-z0-9][a-z0-9._-]*\.[a-z]{2,}$/.test(local)`, to: "", run: UNIT("tests/checks.test.ts") },
   { id: "s3-bank-account-masked", file: "lib/pipeline/extract.ts", from: "ACCOUNT_NEAR_KEYWORD)].map((m) => mask(m[2]))", to: "ACCOUNT_NEAR_KEYWORD)].map((m) => m[2])", run: UNIT("tests/extract.test.ts", "tests/guardian-system.test.ts") },
-  { id: "s3-redact-acc-keyword", file: "lib/security/redact.ts", from: String.raw`(?:a\/c|\bacc(?:oun)?t?\b|`, to: String.raw`(?:a\/c|acct|account|`, run: UNIT("tests/security.test.ts") },
+  { id: "s3-redact-acc-keyword", file: "lib/security/redact.ts", from: String.raw`|account|\bacc\b|`, to: String.raw`|account|`, run: UNIT("tests/security.test.ts") },
   { id: "s3-complaint-bank-prefill", file: "lib/channels/core.ts", from: "return [...new Set([...bank, ...values])].slice(0, 5);", to: "return [...new Set(values)].slice(0, 5);", run: UNIT("tests/guardian-system.test.ts") },
   { id: "s3-emergency-wording-report", file: "lib/pipeline/respond.ts", from: "t(lang, emergencyKey(r.emergencyKind))", to: `t(lang, "emergency")`, run: UNIT("tests/pipeline.test.ts") },
   { id: "s3-emergency-wording-todo", file: "lib/channels/core.ts", from: `emergencyKey(s.emergencyKind, "todo.emergency")`, to: `"todo.emergency"`, run: UNIT("tests/guardian-system.test.ts") },
   { id: "s3-emergency-wording-guardian", file: "lib/guardian/alert.ts", from: `emergencyKey(c.emergencyKind, "guardian.emergencyReason")`, to: `"guardian.emergencyReason"`, run: UNIT("tests/guardian-unit.test.ts") },
   { id: "s3-sb-key-header", file: "lib/pipeline/checks/network.ts", from: "const res = await fetchImpl(SB_ENDPOINT, {", to: "const res = await fetchImpl(`${SB_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {", run: UNIT("tests/checks.test.ts") },
   { id: "g8-spoken-sebi", file: "lib/pipeline/extract.ts", from: `if (origin === "stt") extractSpokenSebi(text, inputs);`, to: "", run: UNIT("tests/extract.test.ts", "tests/pipeline.test.ts") },
+  { id: "otp-delivery-medium", file: "lib/pipeline/checks/rules.ts", from: "if (hits.every((h) => isHandover(h.sentence))) {", to: "if (false) {", run: UNIT("tests/checks.test.ts", "tests/pipeline.test.ts") },
+  { id: "otp-delivery-every-sentence", file: "lib/pipeline/checks/rules.ts", from: "if (hits.every((h) => isHandover(h.sentence))) {", to: "if (hits.some((h) => isHandover(h.sentence))) {", run: UNIT("tests/checks.test.ts") },
+  { id: "otp-delivery-remote-channel", file: "lib/pipeline/checks/rules.ts", from: " && !containsAny(sentence, flatten(otpFile.delivery_handover.remote_channels))", to: "", run: UNIT("tests/checks.test.ts") },
   { id: "g8-spoken-sebi-stt-only", file: "lib/pipeline/extract.ts", from: `if (origin === "stt") extractSpokenSebi(text, inputs);`, to: "extractSpokenSebi(text, inputs);", run: UNIT("tests/extract.test.ts") },
 ];
 

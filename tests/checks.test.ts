@@ -4,7 +4,7 @@ import { establishClaims } from "../lib/pipeline/claims";
 import { checkLookalike, findLookalike } from "../lib/pipeline/checks/lookalike";
 import { checkDomainAge, checkSafeBrowsing, clearRdapCache } from "../lib/pipeline/checks/network";
 import { checkRbiAlertList, checkSebiRegister, compareNames, onceSnapshotStore, sebiRegistryFor, type RegistryId, type RegistryStore } from "../lib/pipeline/checks/registry";
-import { checkFakeGovDomain, checkPhoneOrigin, checkUpiValidRule } from "../lib/pipeline/checks/rules";
+import { checkFakeGovDomain, checkOtpRequest, checkPhoneOrigin, checkUpiValidRule } from "../lib/pipeline/checks/rules";
 import { fakeFetch, inp, memoryRegistry, NOW } from "./helpers";
 
 const at = NOW.toISOString();
@@ -58,6 +58,17 @@ describe("rule checks", () => {
       const [r] = checkUpiValidRule([inp({ kind: "upi", value })], claims, at);
       expect(r.status, value).toBe("NO_MATCH");
     }
+  });
+  it("delivery-handover OTP (show/give it to the person delivering) is MEDIUM, not HARD; any remote channel keeps it HARD", () => {
+    // Synthetic phrasing written for this test (not eval items, §12.1a).
+    const otp = (text: string) => checkOtpRequest(text, "message_text", at).evidence.map((e) => `${e.code}:${e.severity}`);
+    expect(otp("Your parcel is out for delivery. Share OTP 4821 with the delivery agent to receive it.")).toEqual(["OTP_REQUEST_DELIVERY_HANDOVER:MEDIUM"]);
+    expect(otp("Give the OTP to our delivery partner at the time of delivery.")).toEqual(["OTP_REQUEST_DELIVERY_HANDOVER:MEDIUM"]);
+    expect(otp("डिलीवरी के समय डिलीवरी एजेंट को ओटीपी बताएं।")).toEqual(["OTP_REQUEST_DELIVERY_HANDOVER:MEDIUM"]);
+    expect(otp("Courier: share the OTP with our delivery executive on call to reschedule.")).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp("Delivery failed. Reply with the OTP to rebook your delivery.")).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp("Share the OTP with the delivery agent at your door. Also send your UPI PIN to confirm the refund.")).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp("Share the OTP sent to your phone to keep your account active.")).toEqual(["OTP_REQUEST:HARD"]);
   });
   it("fake_gov_domain applies only with a government claim and spares .gov.in and curated official domains", () => {
     const gov = establishClaims("Income Tax refund pending");

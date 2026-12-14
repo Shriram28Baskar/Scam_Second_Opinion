@@ -7,11 +7,11 @@ import brandFile from "../../../data/registries/brand_domains.json";
 import { financeContext, isEstablished, type Claims } from "../claims";
 import { isGovernmentDomain, registrableDomain } from "../domain";
 import { APK_FILENAME } from "../extract";
-import { flatten, sentenceRule } from "../keywords";
+import { containsAny, flatten, sentenceRule } from "../keywords";
 import type { CheckResult, InputValue } from "../types";
 import { curatedHashOk, makeEvidence, messageInput, result, ruleSource } from "./common";
 
-export const RULES_VERSION = "rules-1.2.0"; // 1.1.0: APK filenames in any script and with () or [] (review finding 2); 1.2.0: @valid UPI needs the .<category> suffix
+export const RULES_VERSION = "rules-1.2.0"; // 1.1.0: APK filenames in any script and with () or [] (review finding 2); 1.2.0: @valid UPI needs the .<category> suffix, delivery-handover OTP is MEDIUM
 
 const OTP_HASH_OK = curatedHashOk("data/keywords/otp_request.json", otpFile);
 const REMOTE_HASH_OK = curatedHashOk("data/keywords/remote_access.json", remoteFile);
@@ -19,8 +19,43 @@ const REMOTE_HASH_OK = curatedHashOk("data/keywords/remote_access.json", remoteF
 export function checkOtpRequest(text: string, origin: InputValue["origin"], checkedAt: string): CheckResult {
   const input = messageInput(origin);
   const source = ruleSource("OTP / PIN request rule", checkedAt, { hashOk: OTP_HASH_OK });
-  const hit = sentenceRule(text, flatten(otpFile.terms), flatten(otpFile.requests), flatten(otpFile.negations));
+  const terms = flatten(otpFile.terms);
+  const requests = flatten(otpFile.requests);
+  const negations = flatten(otpFile.negations);
+  const hit = sentenceRule(text, terms, requests, negations);
   if (!hit) return result("otp_request", RULES_VERSION, input, "NO_MATCH", { valueSensitive: false, source });
+  // Delivery handover (owner decision 2026-12-14): MEDIUM only when EVERY OTP-request sentence is an
+  // in-person handover with no remote-channel word; anything else stays HARD.
+  const hits: NonNullable<typeof hit>[] = [];
+  let rest = text;
+  for (let h: ReturnType<typeof sentenceRule> = hit; h && hits.length < 20; h = sentenceRule(rest, terms, requests, negations)) {
+    hits.push(h);
+    rest = rest.replace(h.sentence, " ");
+  }
+  const isHandover = (sentence: string) =>
+    containsAny(sentence, flatten(otpFile.delivery_handover.contexts)) && !containsAny(sentence, flatten(otpFile.delivery_handover.remote_channels));
+  if (hits.every((h) => isHandover(h.sentence))) {
+    return result("otp_request", RULES_VERSION, input, "MATCH", {
+      valueSensitive: false,
+      source,
+      evidence: [
+        makeEvidence(
+          {
+            code: "OTP_REQUEST_DELIVERY_HANDOVER",
+            checkId: "otp_request",
+            severity: "MEDIUM",
+            provenance: "DETERMINISTIC_RULE",
+            findingKind: "presence",
+            claim: { text: "asks for an OTP at a delivery handover", quote: hit.sentence, quoteVerified: true, establishedBy: "deterministic_extractor" },
+            finding: `The message asks the reader to ${hit.request} a ${hit.subject} with a delivery person.`,
+            source,
+            limitations: ["limit.otp_request"],
+          },
+          input,
+        ),
+      ],
+    });
+  }
   return result("otp_request", RULES_VERSION, input, "MATCH", {
     valueSensitive: false,
     source,

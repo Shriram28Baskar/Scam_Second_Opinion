@@ -14,5 +14,18 @@
     "en": ["do not share", "don't share", "dont share", "never share", "do not disclose", "never ask", "never asks", "will never", "only when", "only to send", "only for sending", "not share", "do not tell", "don't tell", "kisi ko na", "share na kare", "share mat"],
     "hi": ["साझा न करें", "शेयर न करें", "किसी को न बताएं", "किसी को ना बताएं", "कभी नहीं", "न बताएं", "मत बताइए", "मत बताओ"],
     "ta": ["பகிர வேண்டாம்", "யாருடனும் பகிர", "சொல்ல வேண்டாம்", "ஒருபோதும்"]
+  },
+  "delivery_handover": {
+    "note": "Owner decision 2026-12-14 (2 hard false alarms on legitimate delivery OTPs): an OTP request whose sentence names an in-person delivery handover is MEDIUM (OTP_REQUEST_DELIVERY_HANDOVER), not HARD. Any remote-channel word in that sentence keeps it HARD, and any other OTP-request sentence in the message keeps it HARD. Built from synthetic phrasing, not from eval items (§12.1a). hi/ta drafts: native review pending.",
+    "contexts": {
+      "en": ["delivery agent", "delivery partner", "delivery executive", "delivery boy", "delivery person", "delivery associate", "courier boy", "at the time of delivery", "on delivery", "at your door", "at the door", "at your doorstep"],
+      "hi": ["डिलीवरी एजेंट", "डिलीवरी पार्टनर", "डिलीवरी बॉय", "डिलीवरी के समय", "डिलीवरी के वक्त"],
+      "ta": ["டெலிவரி செய்பவர்", "டெலிவரி நபர்", "டெலிவரி பார்ட்னர்", "டெலிவரியின் போது", "டெலிவரி நேரத்தில்"]
+    },
+    "remote_channels": {
+      "en": ["call", "calling", "phone", "whatsapp", "sms", "text", "message", "reply", "link", "click", "online", "app", "website", "email", "send", "forward", "type", "enter", "telegram"],
+      "hi": ["कॉल", "फ़ोन", "फोन", "व्हाट्सऐप", "मैसेज", "लिंक", "भेजें", "भेजो", "भेजिए"],
+      "ta": ["அழைப்பு", "போன்", "வாட்ஸ்அப்", "மெசேஜ்", "இணைப்பு", "அனுப்புங்கள்", "அனுப்பவும்"]
+    }
   }
 }

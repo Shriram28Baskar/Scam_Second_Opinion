@@ -27,6 +27,7 @@
   "ui.footer": "Independent tool. Not affiliated with SEBI, RBI, police or Meta.",
   "ui.paid": "Already paid? Call 1930 right now. The first 2 hours matter most.",
   "evidence.OTP_REQUEST": "No bank or government office ever asks for your OTP.",
+  "evidence.OTP_REQUEST_DELIVERY_HANDOVER": "It asks you to give a code to a delivery person. Give a delivery code only in person, to someone at your door, for a parcel you ordered. Never read it out on a call or send it in a message.",
   "evidence.REMOTE_ACCESS_REQUEST": "They want you to use {app}, which lets a stranger control your phone.",
   "evidence.SIDELOAD_APP": "Real trading and bank apps are on the Play Store. This installs an app file directly.",
   "evidence.FOREIGN_NUMBER_INDIAN_CLAIM": "They claim to be an Indian service, but the number is from {countryCode}.",

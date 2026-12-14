@@ -982,6 +982,194 @@ th {
   margin: 4px auto;
 }
 
+/* ---------- Privacy (/privacy): the board frames a calm white reading column ---------- */
+
+.board.pv-mast {
+  padding-block: clamp(28px, 3.2vw, 40px);
+}
+.pv-mast > * {
+  /* One rem measure for every child: a ch measure would follow each child's own font size. */
+  max-width: 46rem;
+}
+.pv-notice {
+  margin-top: clamp(16px, 2vw, 24px);
+  background: var(--panel);
+  color: var(--panel-text);
+  border: calc(var(--frame) * 0.7) solid var(--line);
+  border-radius: 6px;
+  padding: clamp(16px, 2.2vw, 26px);
+  font-size: clamp(1.15rem, 1.7vw, 1.4rem);
+  line-height: 1.45;
+  font-weight: 600;
+}
+.pv-notice p {
+  margin: 0;
+}
+.pv-notice p + p {
+  margin-top: 0.6em;
+}
+.pv-notice .pv-prototype {
+  margin-top: 0.8em;
+  padding-top: 0.7em;
+  border-top: 2px solid var(--line);
+  font-weight: 800;
+}
+.pv-contents ol {
+  list-style: none;
+  padding: 0;
+  margin: clamp(12px, 1.6vw, 18px) auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+}
+.pv-contents a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+}
+.pv-column {
+  background: var(--panel);
+  color: var(--panel-text);
+  border: var(--frame) solid var(--line);
+  margin: 0 clamp(0px, 2vw, 28px) clamp(12px, 2vw, 28px);
+  padding: clamp(8px, 2vw, 24px) clamp(16px, 5vw, 72px) clamp(36px, 5vw, 64px);
+}
+.pv-column > section:first-child .pv-h2 {
+  margin-top: 0.8em;
+}
+.pv-column > section {
+  /* Same rem measure as the masthead, so the notice and the column share one left edge (~72ch at 18px). */
+  max-width: 46rem;
+  margin-inline: auto;
+  scroll-margin-top: 16px;
+}
+.pv-column p,
+.pv-column li,
+.pv-column dd {
+  text-wrap: pretty;
+}
+.pv-h2 {
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 80%;
+  text-transform: uppercase;
+  font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+  line-height: 1;
+  margin: 1.6em 0 0.45em;
+  padding-top: 0.5em;
+  border-top: var(--frame) solid var(--line);
+}
+.pv-column h3 {
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 86%;
+  font-size: clamp(1.25rem, 1.9vw, 1.45rem);
+  line-height: 1.15;
+  margin: 0 0 0.3em;
+}
+
+/* The trace: numbered stops on one painted keyline. The order is the message's real path. */
+.pv-trace {
+  list-style: none;
+  counter-reset: stop;
+  padding: 0;
+  margin: 1.4em 0 0;
+}
+.pv-trace > li {
+  counter-increment: stop;
+  position: relative;
+  padding: 0 0 1.6em clamp(2.75rem, 6vw, 3.4rem);
+}
+.pv-trace > li::before {
+  content: counter(stop);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2.3rem;
+  height: 2.3rem;
+  display: grid;
+  place-items: center;
+  background: var(--line);
+  color: var(--board);
+  border-radius: 6px;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
+}
+.pv-trace > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(1.15rem - 2px);
+  top: 2.6rem;
+  bottom: 0.3rem;
+  width: 4px;
+  background: var(--line);
+}
+.pv-trace p {
+  margin: 0 0 0.6em;
+}
+
+.pv-providers,
+.pv-commands {
+  margin: 0.4em 0 1em;
+}
+.pv-providers > div,
+.pv-commands > div {
+  padding: 0.7em 0;
+  border-top: 2px solid var(--rule-soft);
+}
+.pv-providers > div:last-child,
+.pv-commands > div:last-child {
+  border-bottom: 2px solid var(--rule-soft);
+}
+.pv-providers dt,
+.pv-commands dt {
+  font-weight: 800;
+  margin-bottom: 0.15em;
+}
+.pv-providers dd,
+.pv-commands dd {
+  margin: 0;
+}
+.pv-gets {
+  font-weight: 600;
+}
+.pv-note {
+  display: block;
+  margin-top: 0.5em;
+}
+.pv-column kbd {
+  font-family: var(--body);
+  font-weight: 700;
+  font-size: 0.95em;
+  white-space: nowrap;
+  background: var(--tint);
+  border: 2px solid var(--line);
+  border-radius: 4px;
+  padding: 0 0.35em;
+}
+.pv-mast kbd {
+  font-family: var(--body);
+  font-weight: 800;
+  white-space: nowrap;
+  background: var(--tint);
+  border: 2px solid var(--line);
+  border-radius: 4px;
+  padding: 0 0.3em;
+}
+.pv-pending {
+  background: var(--tint);
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  padding: 0.8em 1em;
+}
+.pv-call {
+  font-weight: 700;
+  margin-top: 1.6em;
+}
+
 /* ---------- Motion: one authored moment ---------- */
 
 @media (prefers-reduced-motion: no-preference) {

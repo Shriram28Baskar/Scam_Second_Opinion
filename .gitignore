@@ -52,3 +52,7 @@ supabase/.temp/
 
 # eval-only LLM/embedding cache and raw outcomes (§12.1a.4)
 /eval/.cache/
+
+# Playwright (npm run test:e2e)
+/test-results/
+/playwright-report/

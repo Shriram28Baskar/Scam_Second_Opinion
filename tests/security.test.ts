@@ -63,7 +63,9 @@ describe("redaction (§10)", () => {
     expect(out).toContain("Order 5551234");
   });
   it("redacts account numbers after 'acc no' and 'a/c' spellings too (§6.2: always redact)", () => {
-    for (const text of ["acc no 123456789012", "Acc. No.: 123456789012", "a/c 123456789012", "bank account number 123456789012"]) {
+    for (const text of ["acc no 123456789012", "Acc. No.: 123456789012", "a/c 123456789012", "bank account number 123456789012",
+      // security review 2026-12-14: substring spellings the pre-1.1 pattern caught must stay caught
+      "accountNumber:123456789012", "AccountNo 123456789012", "accounts 123456789012", "BankAccount 123456789012", "acctno123456789012"]) {
       expect(redact(text), text).not.toContain("123456789012");
       expect(redact(text), text).toContain("9012");
     }
