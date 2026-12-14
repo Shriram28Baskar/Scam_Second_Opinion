@@ -16,6 +16,36 @@ export const RULES_VERSION = "rules-1.2.0"; // 1.1.0: APK filenames in any scrip
 const OTP_HASH_OK = curatedHashOk("data/keywords/otp_request.json", otpFile);
 const REMOTE_HASH_OK = curatedHashOk("data/keywords/remote_access.json", remoteFile);
 
+// Delivery handover (owner decision 2026-12-14) is an ALLOWLIST, fail-closed (security review 2026-12-14):
+// MEDIUM only when every OTP-request sentence names an in-person delivery handover AND the whole message
+// has no remote-channel word, link, phone number or money word. Anything else, including a message with
+// more OTP-request sentences than we scan, stays HARD.
+const OTP_SCAN_MAX = 20;
+const LINKISH = /https?:\/\/|www\.|\b[\p{L}\p{N}-]+\.[a-z]{2,}(?:\/|\b)/iu;
+const PHONEISH = /(?:\+?\d[\s-]?){10,}/u;
+const RUPEE = /₹|\brs\.?\s?\d/iu;
+function isDeliveryHandoverOnly(
+  text: string,
+  first: NonNullable<ReturnType<typeof sentenceRule>>,
+  terms: string[],
+  requests: string[],
+  negations: string[],
+): boolean {
+  const d = otpFile.delivery_handover;
+  if (containsAny(text, flatten(d.remote_channels)) || containsAny(text, flatten(d.money_words))) return false;
+  if (LINKISH.test(text) || PHONEISH.test(text) || RUPEE.test(text)) return false;
+  const contexts = flatten(d.contexts);
+  let rest = text;
+  let h: ReturnType<typeof sentenceRule> = first;
+  for (let n = 0; h; n++) {
+    if (n >= OTP_SCAN_MAX) return false; // fail closed: never decide on a partial scan
+    if (!containsAny(h.sentence, contexts)) return false;
+    rest = rest.replace(h.sentence, " ");
+    h = sentenceRule(rest, terms, requests, negations);
+  }
+  return true;
+}
+
 export function checkOtpRequest(text: string, origin: InputValue["origin"], checkedAt: string): CheckResult {
   const input = messageInput(origin);
   const source = ruleSource("OTP / PIN request rule", checkedAt, { hashOk: OTP_HASH_OK });
@@ -24,17 +54,7 @@ export function checkOtpRequest(text: string, origin: InputValue["origin"], chec
   const negations = flatten(otpFile.negations);
   const hit = sentenceRule(text, terms, requests, negations);
   if (!hit) return result("otp_request", RULES_VERSION, input, "NO_MATCH", { valueSensitive: false, source });
-  // Delivery handover (owner decision 2026-12-14): MEDIUM only when EVERY OTP-request sentence is an
-  // in-person handover with no remote-channel word; anything else stays HARD.
-  const hits: NonNullable<typeof hit>[] = [];
-  let rest = text;
-  for (let h: ReturnType<typeof sentenceRule> = hit; h && hits.length < 20; h = sentenceRule(rest, terms, requests, negations)) {
-    hits.push(h);
-    rest = rest.replace(h.sentence, " ");
-  }
-  const isHandover = (sentence: string) =>
-    containsAny(sentence, flatten(otpFile.delivery_handover.contexts)) && !containsAny(sentence, flatten(otpFile.delivery_handover.remote_channels));
-  if (hits.every((h) => isHandover(h.sentence))) {
+  if (isDeliveryHandoverOnly(text, hit, terms, requests, negations)) {
     return result("otp_request", RULES_VERSION, input, "MATCH", {
       valueSensitive: false,
       source,

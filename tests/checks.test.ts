@@ -70,6 +70,28 @@ describe("rule checks", () => {
     expect(otp("Share the OTP with the delivery agent at your door. Also send your UPI PIN to confirm the refund.")).toEqual(["OTP_REQUEST:HARD"]);
     expect(otp("Share the OTP sent to your phone to keep your account active.")).toEqual(["OTP_REQUEST:HARD"]);
   });
+  it("delivery-handover downgrade is an allowlist over the WHOLE message, and fails closed (security review 2026-12-14)", () => {
+    // Synthetic phrasing written for this test (not eval items, §12.1a).
+    const otp = (text: string) => checkOtpRequest(text, "message_text", at).evidence.map((e) => `${e.code}:${e.severity}`);
+    const handover = "Share the OTP with the delivery agent at your door.";
+    // A remote channel, link, phone number or money word anywhere in the message keeps it HARD.
+    expect(otp(`${handover} Call us if it fails.`)).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp(`${handover} Track it at http://parcel-track.example/x`)).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp(`${handover} Track it at parcel-track.top/x`)).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp(`${handover} Helpline 98765 43210.`)).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp(`${handover} Helpline +91-98765-43210.`)).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp(`${handover} A refund of Rs 500 will be credited.`)).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp(`${handover} ₹49 cash on delivery.`)).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp(`${handover} Keep ₹49 ready.`)).toEqual(["OTP_REQUEST:HARD"]);
+    // A second OTP request with no handover context keeps it HARD, even with no other blocked word.
+    expect(otp(`${handover} Share the OTP to keep your account active.`)).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp("डिलीवरी के समय डिलीवरी एजेंट को ओटीपी बताएं। रिफंड मिलेगा।")).toEqual(["OTP_REQUEST:HARD"]);
+    // Padding with handover sentences can't push a real OTP request past the scan: it fails closed.
+    expect(otp(`${Array(25).fill(handover).join(" ")} Share the OTP to keep your account active.`)).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp(Array(25).fill(handover).join(" "))).toEqual(["OTP_REQUEST:HARD"]);
+    // The plain handover still downgrades, and an order number isn't a phone number.
+    expect(otp(`${handover} Order 4821-77.`)).toEqual(["OTP_REQUEST_DELIVERY_HANDOVER:MEDIUM"]);
+  });
   it("fake_gov_domain applies only with a government claim and spares .gov.in and curated official domains", () => {
     const gov = establishClaims("Income Tax refund pending");
     expect(checkFakeGovDomain([inp({ value: "https://incometax-refund.top/" })], gov, at)[0].evidence[0].code).toBe("FAKE_GOV_DOMAIN");

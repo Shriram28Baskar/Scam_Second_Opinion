@@ -98,9 +98,14 @@ const MUTATIONS = [
   { id: "s3-emergency-wording-guardian", file: "lib/guardian/alert.ts", from: `emergencyKey(c.emergencyKind, "guardian.emergencyReason")`, to: `"guardian.emergencyReason"`, run: UNIT("tests/guardian-unit.test.ts") },
   { id: "s3-sb-key-header", file: "lib/pipeline/checks/network.ts", from: "const res = await fetchImpl(SB_ENDPOINT, {", to: "const res = await fetchImpl(`${SB_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {", run: UNIT("tests/checks.test.ts") },
   { id: "g8-spoken-sebi", file: "lib/pipeline/extract.ts", from: `if (origin === "stt") extractSpokenSebi(text, inputs);`, to: "", run: UNIT("tests/extract.test.ts", "tests/pipeline.test.ts") },
-  { id: "otp-delivery-medium", file: "lib/pipeline/checks/rules.ts", from: "if (hits.every((h) => isHandover(h.sentence))) {", to: "if (false) {", run: UNIT("tests/checks.test.ts", "tests/pipeline.test.ts") },
-  { id: "otp-delivery-every-sentence", file: "lib/pipeline/checks/rules.ts", from: "if (hits.every((h) => isHandover(h.sentence))) {", to: "if (hits.some((h) => isHandover(h.sentence))) {", run: UNIT("tests/checks.test.ts") },
-  { id: "otp-delivery-remote-channel", file: "lib/pipeline/checks/rules.ts", from: " && !containsAny(sentence, flatten(otpFile.delivery_handover.remote_channels))", to: "", run: UNIT("tests/checks.test.ts") },
+  { id: "otp-delivery-medium", file: "lib/pipeline/checks/rules.ts", from: "if (isDeliveryHandoverOnly(text, hit, terms, requests, negations)) {", to: "if (false) {", run: UNIT("tests/checks.test.ts", "tests/pipeline.test.ts") },
+  { id: "otp-delivery-every-sentence", file: "lib/pipeline/checks/rules.ts", from: "    if (!containsAny(h.sentence, contexts)) return false;\n", to: "", run: UNIT("tests/checks.test.ts") },
+  { id: "otp-delivery-remote-channel", file: "lib/pipeline/checks/rules.ts", from: "containsAny(text, flatten(d.remote_channels)) || ", to: "", run: UNIT("tests/checks.test.ts") },
+  { id: "otp-delivery-money-words", file: "lib/pipeline/checks/rules.ts", from: " || containsAny(text, flatten(d.money_words))", to: "", run: UNIT("tests/checks.test.ts") },
+  { id: "otp-delivery-link", file: "lib/pipeline/checks/rules.ts", from: "if (LINKISH.test(text) || ", to: "if (", run: UNIT("tests/checks.test.ts") },
+  { id: "otp-delivery-phone", file: "lib/pipeline/checks/rules.ts", from: " || PHONEISH.test(text)", to: "", run: UNIT("tests/checks.test.ts") },
+  { id: "otp-delivery-rupee", file: "lib/pipeline/checks/rules.ts", from: " || RUPEE.test(text)) return false;", to: ") return false;", run: UNIT("tests/checks.test.ts") },
+  { id: "otp-delivery-fail-closed", file: "lib/pipeline/checks/rules.ts", from: "if (n >= OTP_SCAN_MAX) return false;", to: "if (n >= OTP_SCAN_MAX) return true;", run: UNIT("tests/checks.test.ts") },
   { id: "g8-spoken-sebi-stt-only", file: "lib/pipeline/extract.ts", from: `if (origin === "stt") extractSpokenSebi(text, inputs);`, to: "extractSpokenSebi(text, inputs);", run: UNIT("tests/extract.test.ts") },
 ];
 
