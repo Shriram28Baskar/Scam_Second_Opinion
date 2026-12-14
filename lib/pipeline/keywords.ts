@@ -52,6 +52,30 @@ export function containsAny(text: string, phrases: string[]): boolean {
   return findPhrase(text, phrases) !== null;
 }
 
+const stemCache = new Map<string, RegExp>();
+/**
+ * Like containsAny, but a Latin phrase also matches with trailing letters ("call" → "calls", "called",
+ * "calling"). For deny-lists that must fail closed: over-matching is safe, a missed inflection is not.
+ * Indic phrases already match as substrings.
+ */
+export function containsAnyStem(text: string, phrases: string[]): boolean {
+  const lower = text.toLowerCase();
+  const deob = deobfuscateForKeywords(text);
+  for (const phrase of phrases) {
+    if (LATIN.test(phrase)) {
+      let re = stemCache.get(phrase);
+      if (!re) {
+        re = new RegExp(`(?<![a-z0-9])${escapeRegex(phrase.toLowerCase()).replace(/\s+/g, "\\s+")}`, "i");
+        stemCache.set(phrase, re);
+      }
+      if (re.test(lower) || re.test(deob)) return true;
+    } else if (lower.includes(phrase.toLowerCase())) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Split into sentences on . ! ? । (Devanagari danda) and newlines. */
 export function sentences(text: string): string[] {
   return text

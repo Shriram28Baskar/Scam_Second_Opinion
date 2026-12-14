@@ -18,7 +18,7 @@ Submit it in WhatsApp Manager (or via the Business Management API) **in each lan
 all under the same name. The code sends `language.code` from `WHATSAPP_ALERT_TEMPLATE_LANGS`
 (default `en:en,hi:hi,ta:ta`), so the codes must match what you submit.
 
-- **Name:** `scam_alert_v1` (set `WHATSAPP_ALERT_TEMPLATE=scam_alert_v1`)
+- **Name:** `scam_alert_v2` (set `WHATSAPP_ALERT_TEMPLATE=scam_alert_v2`; it replaced the unsubmitted `v1` draft on 2026-12-14). The name is free: what must match is the five positional parameters and the two quick-reply buttons below
 - **Category:** UTILITY. It is an account alert the user (the elder) asked for, with no promotion.
   Per Meta's categorisation rules, any promotional wording makes it MARKETING, so don't add any.
 - **Parameter format:** positional (`{{1}}` … `{{5}}`), filled by `lib/guardian/alert.ts` `templateParams`:

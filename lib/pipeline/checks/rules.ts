@@ -7,7 +7,7 @@ import brandFile from "../../../data/registries/brand_domains.json";
 import { financeContext, isEstablished, type Claims } from "../claims";
 import { isGovernmentDomain, registrableDomain } from "../domain";
 import { APK_FILENAME } from "../extract";
-import { containsAny, flatten, sentenceRule } from "../keywords";
+import { containsAny, containsAnyStem, flatten, sentenceRule } from "../keywords";
 import type { CheckResult, InputValue } from "../types";
 import { curatedHashOk, makeEvidence, messageInput, result, ruleSource } from "./common";
 
@@ -22,8 +22,9 @@ const REMOTE_HASH_OK = curatedHashOk("data/keywords/remote_access.json", remoteF
 // more OTP-request sentences than we scan, stays HARD.
 const OTP_SCAN_MAX = 20;
 const LINKISH = /https?:\/\/|www\.|\b[\p{L}\p{N}-]+\.[a-z]{2,}(?:\/|\b)/iu;
-const PHONEISH = /(?:\+?\d[\s-]?){10,}/u;
-const RUPEE = /₹|\brs\.?\s?\d/iu;
+// 8+ digits in any script (\p{Nd}: Devanagari, Tamil, fullwidth…) with common separators between them.
+const PHONEISH = /(?:\p{Nd}[\s()./+\u2010-\u2015-]{0,3}){8,}/u;
+const RUPEE = /₹|(?<![a-z])rs\.?\s?\p{Nd}/iu;
 function isDeliveryHandoverOnly(
   text: string,
   first: NonNullable<ReturnType<typeof sentenceRule>>,
@@ -32,7 +33,7 @@ function isDeliveryHandoverOnly(
   negations: string[],
 ): boolean {
   const d = otpFile.delivery_handover;
-  if (containsAny(text, flatten(d.remote_channels)) || containsAny(text, flatten(d.money_words))) return false;
+  if (containsAnyStem(text, flatten(d.remote_channels)) || containsAnyStem(text, flatten(d.money_words))) return false;
   if (LINKISH.test(text) || PHONEISH.test(text) || RUPEE.test(text)) return false;
   const contexts = flatten(d.contexts);
   let rest = text;

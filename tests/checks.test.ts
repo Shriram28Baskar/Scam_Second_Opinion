@@ -86,6 +86,14 @@ describe("rule checks", () => {
     // A second OTP request with no handover context keeps it HARD, even with no other blocked word.
     expect(otp(`${handover} Share the OTP to keep your account active.`)).toEqual(["OTP_REQUEST:HARD"]);
     expect(otp("डिलीवरी के समय डिलीवरी एजेंट को ओटीपी बताएं। रिफंड मिलेगा।")).toEqual(["OTP_REQUEST:HARD"]);
+    // Inflected English forms of the blocked words count too (security review 2026-12-14, second pass).
+    for (const tail of ["He calls you first.", "We texted you the slot.", "Replying to this rebooks it.", "Your refunds are pending.", "You'll be charged later."]) {
+      expect(otp(`${handover} ${tail}`), tail).toEqual(["OTP_REQUEST:HARD"]);
+    }
+    // Phone numbers in any digit script or separator style, from 8 digits up.
+    for (const tail of ["Helpline (98765) 43210.", "Helpline 98765.43210.", "हेल्पलाइन ९८७६५४३२१०।", "Desk 2345 6789."]) {
+      expect(otp(`${handover} ${tail}`), tail).toEqual(["OTP_REQUEST:HARD"]);
+    }
     // Padding with handover sentences can't push a real OTP request past the scan: it fails closed.
     expect(otp(`${Array(25).fill(handover).join(" ")} Share the OTP to keep your account active.`)).toEqual(["OTP_REQUEST:HARD"]);
     expect(otp(Array(25).fill(handover).join(" "))).toEqual(["OTP_REQUEST:HARD"]);
