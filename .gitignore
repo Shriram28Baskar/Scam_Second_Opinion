@@ -49,3 +49,6 @@ npm-debug.log*
 # --- Supabase CLI local artefacts (M0b) ---
 supabase/.branches/
 supabase/.temp/
+
+# eval-only LLM/embedding cache and raw outcomes (§12.1a.4)
+/eval/.cache/

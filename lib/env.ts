@@ -27,6 +27,16 @@ const EnvSchema = z.object({
   GEMINI_MODEL_VISION: optionalSecret,
   /** Model id for the voice-note fallback (Gemini audio, plan §A8), e.g. a transcribe model. */
   GEMINI_MODEL_STT: modelId,
+  /** Embedding model for scam-script similarity (§6.3), e.g. gemini-embedding-2. The check is off without it. */
+  GEMINI_EMBED_MODEL: modelId,
+  /** Where script similarity runs: the committed compiled library in memory (default) or the 0006 match_scripts RPC. */
+  SCRIPT_MATCHER: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["memory", "supabase"]).default("memory")),
+  /**
+   * Script similarity in production replies: off by default. Its bounds (0.85/0.75, U12) are uncalibrated and
+   * benign texts measured 0.77–0.88 against the library, so it stays off until the owner calibrates them on the
+   * eval tune partition and turns it on. `npm run eval` always runs it.
+   */
+  SCRIPT_SIMILARITY: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["on", "off"]).default("off")),
   // Sarvam (§4.1 STT/TTS). Server-only key, sent as the api-subscription-key header.
   SARVAM_API_KEY: optionalSecret,
   /** Saaras model id for voice notes under 30 s (e.g. saaras:v4). STT is off without it. */
@@ -135,6 +145,7 @@ export function integrationStatus(env: Env = getEnv()) {
     voiceReplies: !!((env.VOICE_REPLIES === "1" || env.VOICE_REPLIES === "all") && env.SARVAM_API_KEY && env.SARVAM_TTS_MODEL && env.SARVAM_TTS_SPEAKER),
     confirmQuestion: !!(env.CHECK_TOKEN_KEY && env.OCR_CONFIRM_TIMEOUT_SECONDS),
     safeBrowsing: !!env.SAFE_BROWSING_API_KEY,
+    scripts: !!(env.SCRIPT_SIMILARITY === "on" && env.GEMINI_API_KEY && env.GEMINI_EMBED_MODEL && (env.SCRIPT_MATCHER === "memory" || (env.SUPABASE_URL && supabaseServerKey(env)))),
     registries: !!(env.SUPABASE_URL && supabaseServerKey(env)),
     whatsapp: !!(env.USER_ID_HMAC_KEY && env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_APP_SECRET && env.WHATSAPP_VERIFY_TOKEN),
     telegram: !!(env.USER_ID_HMAC_KEY && env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_WEBHOOK_SECRET),

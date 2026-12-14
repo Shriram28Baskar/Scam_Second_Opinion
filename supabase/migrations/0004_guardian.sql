@@ -335,7 +335,7 @@ begin
       'incident_id', v_inc, 'circle_id', v_row.circle_id, 'level', v_row.level, 'content', v_row.content,
       'first_sent_at', v_row.sent_at,
       'elder_id', (select elder_id from circles where id = v_row.circle_id),
-      'alerted', (select coalesce(jsonb_agg(distinct guardian_id), '[]'::jsonb) from alerts where incident_id = v_inc)));
+      'alerted', (select coalesce(jsonb_agg(distinct guardian_id), '[]'::jsonb) from alerts where incident_id = v_inc and sent_at is not null)));
     v_n := v_n + 1;
   end loop;
   return v_out;

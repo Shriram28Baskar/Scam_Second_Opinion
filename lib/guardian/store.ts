@@ -482,7 +482,7 @@ export class MemoryGuardianStore implements GuardianStore {
       if (incident.some((x) => x.actedAt !== null || x.realertClaimedAt !== null)) continue;
       seen.add(a.incidentId);
       a.realertClaimedAt = now;
-      out.push({ incidentId: a.incidentId, circleId: a.circleId, elderId: (this.circles.get(a.circleId) as MCircle).elderId, level: a.level, content: a.content, firstSentAt: a.sentAt as number, alerted: [...new Set(incident.map((x) => x.guardianId))] });
+      out.push({ incidentId: a.incidentId, circleId: a.circleId, elderId: (this.circles.get(a.circleId) as MCircle).elderId, level: a.level, content: a.content, firstSentAt: a.sentAt as number, alerted: [...new Set(incident.filter((x) => x.sentAt !== null).map((x) => x.guardianId))] });
     }
     return out;
   }

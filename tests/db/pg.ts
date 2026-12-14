@@ -4,11 +4,13 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite/vector";
 
 const MIGRATIONS = join(import.meta.dirname, "../../supabase/migrations");
 
 export async function freshDb(): Promise<PGlite> {
-  const db = new PGlite();
+  // pgvector for 0006_scripts.sql (scam_scripts embeddings), as on Supabase.
+  const db = new PGlite({ extensions: { vector } });
   // Roles that exist on Supabase. Default privileges mimic the platform's grants to API roles,
   // so the explicit revokes in the migrations are what is being tested.
   await db.exec(`
@@ -16,6 +18,9 @@ export async function freshDb(): Promise<PGlite> {
     create role authenticated nologin;
     create role service_role nologin bypassrls;
     grant usage on schema public to anon, authenticated, service_role;
+    -- Supabase ships an "extensions" schema that every API role can use (pgvector lives there).
+    create schema extensions;
+    grant usage on schema extensions to anon, authenticated, service_role;
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;

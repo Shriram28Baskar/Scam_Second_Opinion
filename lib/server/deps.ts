@@ -1,7 +1,6 @@
 // Server-side wiring of pipeline dependencies from validated env.
 import { getEnv, supabaseServerKey, type Env } from "../env";
-import { GeminiProvider } from "../llm/gemini";
-import type { LlmProvider } from "../llm/provider";
+import { llmProviders, visionProviders } from "../llm/providers";
 import type { AnalyzeDeps } from "../pipeline";
 import { EMPTY_REGISTRY_STORE, type RegistryStore } from "../pipeline/checks/registry";
 import { safeHop } from "../security/ssrf";
@@ -26,25 +25,11 @@ import { MemoryGuardianStore, RpcGuardianStore, type GuardianStore } from "../gu
 import { createDurableRateLimiter, memoryRateLimiter, type RateLimiter, type RpcFn } from "./rateLimit";
 import { createCheckRecorder, type CheckRecorder } from "./checkRecords";
 import { createRetention, type RetentionRun } from "./retention";
+import { scriptMatcher } from "./scripts";
 
-export { sttEngines, ttsEngine, voiceRepliesMode };
+export { sttEngines, ttsEngine, voiceRepliesMode, llmProviders, visionProviders };
 
 /** Primary model, then a distinct fallback model (§4.1). Model ids come from env only. */
-export function llmProviders(env: Env): LlmProvider[] {
-  if (!env.GEMINI_API_KEY || !env.GEMINI_MODEL_FAST) return [];
-  const ids = [env.GEMINI_MODEL_FAST, env.GEMINI_MODEL_FALLBACK].filter((m, i, a): m is string => !!m && a.indexOf(m) === i);
-  return ids.map((id) => new GeminiProvider(env.GEMINI_API_KEY as string, id));
-}
-
-/** Vision model first (or the fast model), then the fallback. */
-export function visionProviders(env: Env): LlmProvider[] {
-  if (!env.GEMINI_API_KEY) return [];
-  const first = env.GEMINI_MODEL_VISION ?? env.GEMINI_MODEL_FAST;
-  if (!first) return [];
-  const ids = [first, env.GEMINI_MODEL_FALLBACK].filter((m, i, a): m is string => !!m && a.indexOf(m) === i);
-  return ids.map((id) => new GeminiProvider(env.GEMINI_API_KEY as string, id));
-}
-
 /** PostgREST RPC on the server's Supabase client, or null without Supabase. */
 function supabaseRpc(env: Env): RpcFn | null {
   const key = supabaseServerKey(env);
@@ -229,5 +214,6 @@ export function serverDeps(): AnalyzeDeps {
     fetch: (input, init) => fetch(input, init),
     hop: safeHop,
     safeBrowsingKey: env.SAFE_BROWSING_API_KEY,
+    scripts: scriptMatcher(env),
   };
 }

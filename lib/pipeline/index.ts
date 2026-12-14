@@ -14,6 +14,8 @@ import { checkFakeGovDomain, checkOtpRequest, checkPhoneOrigin, checkRemoteAcces
 import { checkLookalike, LOOKALIKE_VERSION } from "./checks/lookalike";
 import { checkRbiAlertList, checkSebiRegister, onceSnapshotStore, REGISTRY_VERSION, sebiClaimWithoutNumber, type RegistryStore } from "./checks/registry";
 import { checkDomainAge, checkSafeBrowsing, NETWORK_VERSION, resolveRedirects, type FetchLike } from "./checks/network";
+import { checkScriptSimilarity } from "./checks/scripts";
+import type { ScriptMatcher } from "../scripts/matcher";
 import type { HopFetcher } from "../security/ssrf";
 import type { LlmProvider } from "../llm/provider";
 import manifest from "../../data/manifest.json";
@@ -55,6 +57,8 @@ export interface AnalyzeDeps {
   fetch: FetchLike;
   hop: HopFetcher;
   safeBrowsingKey?: string;
+  /** Scam-script similarity (§6.3). Absent → the check is ERROR MODEL_NOT_CONFIGURED (not required). */
+  scripts?: ScriptMatcher;
   now?: () => Date;
 }
 
@@ -135,6 +139,8 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
 
   // LLM analysis runs in parallel with network checks.
   const tacticPromise = analyzeTactics(text, deps.providers, at, origin);
+  // Script similarity is AI inference: full path only, never FLOOR₀ (§6.5).
+  const scriptPromise = checkScriptSimilarity(text, origin, deps.scripts, at);
 
   // Redirects first: downstream URL checks run on the final URL (§6.3).
   const rawUrls = inputs.filter((i) => i.kind === "url");
@@ -154,10 +160,11 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
   };
 
   const regNos = inputs.filter((i) => i.kind === "sebi_reg_no");
-  const [domainAge, safeBrowsing, tactic] = await Promise.all([
+  const [domainAge, safeBrowsing, tactic, scriptCheck] = await Promise.all([
     checkDomainAge(urls, deps.fetch, at),
     checkSafeBrowsing(urls, deps.safeBrowsingKey, deps.fetch, at),
     tacticPromise,
+    scriptPromise,
   ]);
   const claimedNames = tactic.claimedInputs; // origin llm_extracted (C5)
   const registry = onceSnapshotStore(deps.registry); // both paths see the same snapshots
@@ -187,7 +194,7 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
     ? [result("document_content", ATTACHMENT_CHECK_VERSION, { kind: "document", value: "(attachment)", origin: "message_metadata", confirmation: "NOT_REQUIRED" }, "ERROR", { valueSensitive: false, errorCode: "CONTENT_NOT_READ" })]
     : [];
   shared.push(...unread);
-  const rawFull = applyShortenerRule([...ruleChecks(text, inputs, urls, fullClaims, origin, at), ...shared, ...sebiFull, ...sebiNoNumber(fullClaims), ...rbiFull, tactic.result]);
+  const rawFull = applyShortenerRule([...ruleChecks(text, inputs, urls, fullClaims, origin, at), ...shared, ...sebiFull, ...sebiNoNumber(fullClaims), ...rbiFull, tactic.result, scriptCheck]);
   // FLOOR₀: all model content removed, model availability held (§6.5).
   const tacticNoContent: CheckResult = { ...tactic.result, evidence: [] };
   const rawDet = applyShortenerRule([...ruleChecks(text, inputs, urls, claims, origin, at), ...shared, ...sebiDet, ...sebiNoNumber(claims), ...rbiDet, tacticNoContent]);
@@ -235,6 +242,8 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
       checkVersions: { ...checkVersions, rules: RULES_VERSION, lookalike: LOOKALIKE_VERSION, registry: REGISTRY_VERSION, network: NETWORK_VERSION, tactics: TACTICS_VERSION },
       registrySnapshotIds: snapshotIds,
       curatedFileHashes: (manifest as { files: Record<string, string> }).files,
+      scriptLibraryVersion: deps.scripts?.libraryVersion,
+      embeddingModel: deps.scripts?.embeddingModel,
       llm: tactic.llm.provider && tactic.llm.modelId ? { provider: tactic.llm.provider, modelId: tactic.llm.modelId } : undefined,
       evidenceSchemaVersion: EVIDENCE_SCHEMA_VERSION,
     },

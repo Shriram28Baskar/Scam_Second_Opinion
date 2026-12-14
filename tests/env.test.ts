@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { integrationStatus, parseEnv, supabaseServerKey } from "../lib/env";
 import { checkOptions, llmProviders, sttEngines, ttsEngine, visionProviders, voiceRepliesMode } from "../lib/server/deps";
 
@@ -114,5 +114,50 @@ describe("retention environment (G2, §11)", () => {
     expect(parseEnv({ DATA_RETENTION_DAYS: "7" }).DATA_RETENTION_DAYS).toBe(7);
     expect(() => parseEnv({ DATA_RETENTION_DAYS: "0" })).toThrow(/DATA_RETENTION_DAYS/);
     expect(() => parseEnv({ DATA_RETENTION_DAYS: "abc" })).toThrow(/DATA_RETENTION_DAYS/);
+  });
+});
+
+describe("script-similarity environment (Day 6, §6.3)", () => {
+  const lib = { libraryVersion: "scripts-0000000000000001", embeddingModel: "gemini-embedding-2", dims: 2, taskFormat: "sentence-similarity-v1", rows: [] };
+  const on = { GEMINI_API_KEY: "g", GEMINI_EMBED_MODEL: "gemini-embedding-2", SCRIPT_SIMILARITY: "on" };
+  it("GEMINI_EMBED_MODEL is a model id; SCRIPT_MATCHER memory|supabase (default memory); SCRIPT_SIMILARITY on|off (default off)", () => {
+    expect(() => parseEnv({ GEMINI_EMBED_MODEL: "gemini embedding" })).toThrow(/GEMINI_EMBED_MODEL/);
+    expect(() => parseEnv({ SCRIPT_MATCHER: "pinecone" })).toThrow(/SCRIPT_MATCHER/);
+    expect(() => parseEnv({ SCRIPT_SIMILARITY: "yes" })).toThrow(/SCRIPT_SIMILARITY/);
+    expect(parseEnv({}).SCRIPT_MATCHER).toBe("memory");
+    expect(parseEnv({ SCRIPT_SIMILARITY: "" }).SCRIPT_SIMILARITY).toBe("off");
+  });
+  it("off by default (bounds uncalibrated, U12): no matcher even with key and model", async () => {
+    const { scriptMatcher } = await import("../lib/server/scripts");
+    expect(scriptMatcher(parseEnv({ GEMINI_API_KEY: "g", GEMINI_EMBED_MODEL: "gemini-embedding-2" }), lib)).toBeUndefined();
+  });
+  it("on: needs the key and the embed model; a model mismatch is still built so the check reports it", async () => {
+    const { scriptMatcher } = await import("../lib/server/scripts");
+    expect(scriptMatcher(parseEnv({ ...on, GEMINI_API_KEY: "" }), lib)).toBeUndefined();
+    expect(scriptMatcher(parseEnv({ ...on, GEMINI_EMBED_MODEL: "" }), lib)).toBeUndefined();
+    const m = scriptMatcher(parseEnv(on), lib)!;
+    expect([m.libraryVersion, m.embeddingModel]).toEqual(["scripts-0000000000000001", "gemini-embedding-2"]);
+    const other = scriptMatcher(parseEnv({ ...on, GEMINI_EMBED_MODEL: "gemini-embedding-001" }), lib)!;
+    await expect(other.match("x")).rejects.toMatchObject({ code: "EMBEDDING_MODEL_MISMATCH" });
+    expect(scriptMatcher(parseEnv({ ...on, SCRIPT_MATCHER: "supabase" }), lib)).toBeUndefined();
+  });
+  it("built once per configuration, not per request", async () => {
+    const { scriptMatcher } = await import("../lib/server/scripts");
+    expect(scriptMatcher(parseEnv(on), lib)).toBe(scriptMatcher(parseEnv(on), lib));
+  });
+  it("a broken compiled library never breaks a check: no matcher, one log line", async () => {
+    const { scriptMatcher } = await import("../lib/server/scripts");
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((l: string) => void logs.push(l));
+    const broken = { ...lib, libraryVersion: "scripts-broken", rows: [{ id: "a-en-001", scam_type: "kyc_block", lang: "en", source_tier: "SYNTHETIC", vector: "AAA" }] };
+    expect(scriptMatcher(parseEnv(on), broken as never)).toBeUndefined();
+    spy.mockRestore();
+    expect(logs.some((l) => l.includes("script_matcher_unavailable"))).toBe(true);
+  });
+  it("status reports scripts as a boolean, true only when a matcher would actually run", () => {
+    expect(integrationStatus(parseEnv(on))).toMatchObject({ scripts: true });
+    expect(integrationStatus(parseEnv({ ...on, SCRIPT_SIMILARITY: "off" }))).toMatchObject({ scripts: false });
+    expect(integrationStatus(parseEnv({ ...on, SCRIPT_MATCHER: "supabase" }))).toMatchObject({ scripts: false });
+    expect(integrationStatus(parseEnv({ GEMINI_API_KEY: "g" }))).toMatchObject({ scripts: false });
   });
 });

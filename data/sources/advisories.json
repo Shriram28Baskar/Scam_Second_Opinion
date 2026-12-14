@@ -1,0 +1,715 @@
+{
+  "note": "Public advisories read for the scam-script library (pool 'library') and the eval dataset (pool 'eval'), spec §6.3a.10, §6.7, §12.1, §12.1a. The two pools are disjoint, so no eval item shares a source_group with a library row. Every URL was read on retrieved_at, by web fetch or by pdftotext on the fetched PDF. Excerpts are verbatim substrings (fetch reports cap quotes at ~125 characters). published is the date printed on the source; null when none is printed. tier: PRIMARY_OFFICIAL = government, regulator or police; SECONDARY_REPORTING = bank, utility company or newspaper. verification_status stays 'unverified' until a person checks the entry and sets verified_by/verified_at; code never sets it.",
+  "sources": [
+    {
+      "id": "sebi_pr_22_2025",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/may-2025/1746621138080.pdf",
+      "title": "PR No.22/2025: Caution to public against Fraudulent / Manipulative activities on Social Media Platforms (SMPs) related to securities market",
+      "publisher": "Securities and Exchange Board of India (SEBI)",
+      "published": "2025-04-11",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "scamsters are enticing victims by giving trading calls in the name of providing education",
+        "showcasing fake certificates purportedly issued by SEBI",
+        "join private chat groups or channels on WhatsApp/Telegram e.g. VIP group, Discounted trading group, Institutional Trading group",
+        "Institutional trading account",
+        "IPOs at discounted price",
+        "Sure shot allocation of IPO"
+      ],
+      "notes": "Describes the modus operandi; quotes no sample message."
+    },
+    {
+      "id": "sebi_pr_65_2026",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2026/1792675550417.pdf",
+      "title": "PR No.65/2026: Caution to Investors against Stock Tips offered through Invitation-only WhatsApp Groups",
+      "publisher": "Securities and Exchange Board of India (SEBI)",
+      "published": "2026-10-22",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "Due to Social Media Platform's risk control measures, our previous group has been banned. This new group will provide daily recommendations of quality stock information and trading guidance. Please join the group.",
+        "pose as market experts, mostly using overseas WhatsApp numbers",
+        "certain members, acting in concert with the operators, post false claims of profit and praise the `expert'"
+      ],
+      "notes": "Quotes a sample message verbatim (first excerpt)."
+    },
+    {
+      "id": "sebi_pump_dump",
+      "url": "https://investor.sebi.gov.in/pdf/Pump%20and%20Dump%20Scam%20final.pdf",
+      "title": "Pump and Dump Scam",
+      "publisher": "Securities and Exchange Board of India (SEBI), investor education",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "messages like \"Buy Now!\" , \"To the Moon\" and \"This is HUGE!\"",
+        "\"promising multi-bagger stock tips\"",
+        "These channels often target small and medium-size company stocks (SMEs)."
+      ],
+      "notes": "Infographic; quotes message fragments, not a whole message."
+    },
+    {
+      "id": "certin_ciad_2024_0050",
+      "url": "https://www.cert-in.org.in/s2cMainServlet?pageid=PUBVLNOTES02&VLCODE=CIAD-2024-0050",
+      "title": "CERT-In Advisory CIAD-2024-0050: Preventing Online scams",
+      "publisher": "Indian Computer Emergency Response Team (CERT-In), MeitY",
+      "published": "2024-10-24",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "Victims receive a phone call, email, or message claiming they are under investigation for illegal activities, such as identity theft or money laundering.",
+        "The scammer threatens the victim with arrest or legal consequences unless they take immediate action.",
+        "the individuals are coerced into transferring large sums of money to specified Bank Accounts or UPI IDs.",
+        "they are asked to pay a processing fee or taxes.",
+        "After establishing trust, they fabricate crises (like medical emergencies) to solicit money, often requesting funds to be sent via crypto currency.",
+        "Victims are asked to pay for application fees, training materials, or background checks."
+      ],
+      "notes": "Covers digital arrest, lottery, romance/dating and job scams; quotes no sample message."
+    },
+    {
+      "id": "rbi_pr_2023_24_1794",
+      "url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=57244",
+      "title": "RBI cautions against frauds in the name of KYC updation (Press Release 2023-2024/1794)",
+      "publisher": "Reserve Bank of India",
+      "published": "2024-02-02",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "customers receiving unsolicited communications, including phone calls/SMS/emails",
+        "installing unauthorized or unverified apps through links provided in the messages",
+        "creating a false urgency and threatening of account freezing/blocking/closure"
+      ],
+      "notes": "Quotes no sample message."
+    },
+    {
+      "id": "rbi_pr_2021_22_851",
+      "url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=52216",
+      "title": "RBI cautions against frauds in the name of KYC updation (Press Release 2021-2022/851)",
+      "publisher": "Reserve Bank of India",
+      "published": "2021-09-13",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "install some unauthorised/ unverified application for KYC updation using a link provided in the communication",
+        "Such communications are also reported to carry threats of account freeze/ block/closure."
+      ],
+      "notes": "Quotes no sample message."
+    },
+    {
+      "id": "delhi_police_fb_sos",
+      "url": "https://cyber.delhipolice.gov.in/FaceBookSOS.html",
+      "title": "Facebook Fake Profile SOS Message Fraud",
+      "publisher": "Cyber Crime Cell, Delhi Police",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "SOS scammers appear as friend or relative who is in a dire need of some urgent money",
+        "will return the money within one or two days."
+      ],
+      "notes": "No date printed; quotes no sample message."
+    },
+    {
+      "id": "rbi_beaware",
+      "url": "https://www.rbi.org.in/commonman/Upload/english/Content/PDFs/English%20BEAWARE.pdf",
+      "title": "BE(A)WARE: modus operandi of financial fraudsters and precautions (booklet)",
+      "publisher": "Reserve Bank of India, Office of RBI Ombudsman",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "Please enter PIN to receive money!!",
+        "need to block an unauthorised transaction, payment required to stop some penalty",
+        "Many fraudsters pretend to be defence personnel posted in remote locations to gain confidence.",
+        "Fraudsters then send a request to the users' friends asking for money for urgent medical purposes, payments, etc.",
+        "Fraudsters also ask the customers to pay taxes/ forex charges / upfront or pay the shipping charges, processing / handling fee, etc.",
+        "The job seeker is then induced to transfer funds for registration, mandatory training program, laptop, etc.",
+        "the fraudsters take money from the borrowers in the name of various upfront charges like processing fees, Goods and Services Tax (GST), intercity charge, advance Equated Monthly Instalment (EMI)",
+        "share fake sanction letters, copies of fake cheques, etc., and demand various charges",
+        "the fraudsters advertise \"limited period offers\" and ask borrowers to make urgent decisions using pressure tactics",
+        "Never scan any QR code to receive money."
+      ],
+      "notes": "No date printed. The 'Please enter PIN to receive money!!' text is shown in the booklet as an on-screen sample."
+    },
+    {
+      "id": "idfc_task_job",
+      "url": "https://www.idfcfirst.bank.in/content/dam/idfcfirstbank/pdf/Awareness-on-Frauds-through-Investment-Part-Time-Job-Ponzi-Schemes.pdf",
+      "title": "Beware of frauds through fake Investment / Part-time Job / Ponzi Schemes",
+      "publisher": "IDFC FIRST Bank",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "SECONDARY_REPORTING",
+      "pool": "library",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "are promised high commissions or unusually high returns such as doubling of money in short span of time.",
+        "Keywords such as `Earn Online', `Part Time Job' etc. are used by fraudsters",
+        "they are given some task on pretext of part-time job. Later, they are lured into loading money through Payment Gateways.",
+        "Upon completion of the task, the victim receives the refund along with some commission etc."
+      ],
+      "notes": "No date printed; quotes no sample message."
+    },
+    {
+      "id": "kotak_electricity_sms",
+      "url": "https://www.kotak.bank.in/en/safe-banking/safe-banking-articles/the-electricity-sms-fraud.html",
+      "title": "The Electricity SMS Fraud",
+      "publisher": "Kotak Mahindra Bank",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "SECONDARY_REPORTING",
+      "pool": "library",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "Your Electricity Power will be disconnected tonight at 9.30pm because your previous month's bill was not updated.",
+        "Contact our electricity officer on 9XXXXXXXXX or click on this link xxxxxx",
+        "The scammer may also ask the customer to install remote access applications"
+      ],
+      "notes": "Quotes a sample SMS verbatim (first two excerpts, one message)."
+    },
+    {
+      "id": "tribune_chandigarh_electricity",
+      "url": "https://www.tribuneindia.com/news/chandigarh/chandigarh-electricity-dept-cautions-consumers-against-fake-messages-circulating-via-social-media-sms-430693",
+      "title": "Chandigarh electricity dept cautions consumers against fake messages circulating via social media, SMS",
+      "publisher": "The Tribune",
+      "published": "2022-09-12",
+      "retrieved_at": "2026-12-11",
+      "tier": "SECONDARY_REPORTING",
+      "pool": "library",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "your electricity power will be disconnected tonight at 9.30 pm from electricity office",
+        "not to download the App and click any such fake links to make the payments related electricity charges"
+      ],
+      "notes": "Quotes the fake message (first excerpt)."
+    },
+    {
+      "id": "tatapower_ddl_advisory",
+      "url": "https://tatapower-ddl.com/pr-details/199/2065686/advisory---tata-power-delhi-distribution-limited-warns-customers-against-cyber-frauds",
+      "title": "Advisory - Tata Power Delhi Distribution Limited warns customers against cyber frauds",
+      "publisher": "Tata Power Delhi Distribution Ltd",
+      "published": "2022-06-24",
+      "retrieved_at": "2026-12-11",
+      "tier": "SECONDARY_REPORTING",
+      "pool": "library",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "misusing company's name to inform them regarding payment of electricity bill, disconnection or reconnection.",
+        "Do not install any apps that allow you to share your screen with others, through external links"
+      ],
+      "notes": "Utility company press release; tiered SECONDARY_REPORTING (not a government body). Quotes no sample message."
+    },
+    {
+      "id": "cbic_courier_important_message",
+      "url": "https://courier.cbic.gov.in/tickercontent/IMPORTANT_MESSAGE.pdf",
+      "title": "IMPORTANT MESSAGE (fake customs calls and mails)",
+      "publisher": "Central Board of Indirect Taxes and Customs (CBIC), courier clearance portal",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "Customs Officer have stopped clearance/ release of gift parcels/ rewards unless a certain amount is deposited towards customs duties, penalties etc.",
+        "send an e-mail stating that the recipient has won a prize or a parcel has been sent and money is to be deposited",
+        "Customs Officer do not make telephonic calls or send such mails to deposit amounts in individual bank accounts"
+      ],
+      "notes": "No date printed; quotes no sample message."
+    },
+    {
+      "id": "dot_upi_fraud_alert",
+      "url": "https://sancharsaathi.gov.in/SancharSaathiDocuments/KeepYourselfAwareDocuments/UPIFraudAlert.pdf",
+      "title": "Beware of UPI Fraud Alert",
+      "publisher": "Department of Telecommunications (Sanchar Saathi)",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "\"pay to receive your refund\"",
+        "Your UPI PIN is only for SENDING money.",
+        "If anyone asks for your PIN or OTP to \"send you money\" or \"refund\""
+      ],
+      "notes": "No date printed; quotes a message fragment."
+    },
+    {
+      "id": "rbi_pr_2011_12_1256",
+      "url": "https://www.rbi.org.in/commonman/english/scripts/PressReleases.aspx?Id=2440",
+      "title": "RBI cautions Public Once Again against Fictitious Offers (Press Release 2011-2012/1256)",
+      "publisher": "Reserve Bank of India",
+      "published": "2012-02-06",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "processing fees/transaction fees/tax clearance charges/conversion charges",
+        "Once the initial amount is deposited, demands for more money follow with more official sounding reasons.",
+        "Nobody from RBI calls up people about lottery winnings/funds received from abroad"
+      ],
+      "notes": "Printed date 06/02/2012, read as 6 Feb 2012 (dd/mm, from neighbouring releases): unconfirmed."
+    },
+    {
+      "id": "rbi_pr_2018_19_34",
+      "url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=44392",
+      "title": "RBI Cautions about Fictitious Emails (Press Release 2018-2019/34)",
+      "publisher": "Reserve Bank of India",
+      "published": "2018-07-04",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "send emails impersonating as employees of RBI and lure people with fictitious offers",
+        "Targeted public is made to part with money in the form of currency processing fee, foreign currency conversion fee"
+      ],
+      "notes": "Quotes no sample message."
+    },
+    {
+      "id": "rbi_pr_2021_22_1660",
+      "url": "https://www.rbi.org.in/commonman/Upload/English/PressRelease/PDFs/PR166003022022.pdf",
+      "title": "RBI Cautions against unauthorised forex trading platforms (Press Release 2021-2022/1660)",
+      "publisher": "Reserve Bank of India",
+      "published": "2022-02-03",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "library",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "misleading advertisements of unauthorised Electronic Trading Platforms (ETPs) offering forex trading facilities to Indian residents",
+        "engaging agents who personally contact gullible people to undertake forex trading/investment schemes and entice them with promises of disproportionate/ exorbitant returns",
+        "remittances for margins to overseas exchanges / overseas counterparties are not permitted"
+      ],
+      "notes": "Quotes no sample message."
+    },
+    {
+      "id": "sebi_fake_trading_app",
+      "url": "https://investor.sebi.gov.in/pdf/Fake%20trading%20app%20scam%20Landscape.pdf",
+      "title": "Beware of Fake Trading App Scams!",
+      "publisher": "Securities and Exchange Board of India (SEBI), investor education",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "Scammers lure investors with promises of high returns and \"exclusive\" access through fake trading apps and social media groups",
+        "Unverified app links or apk files",
+        "Withdrawal Blocked"
+      ],
+      "notes": "Infographic; text order scrambled by the layout."
+    },
+    {
+      "id": "kerala_police_digital_world",
+      "url": "https://kozhikodecity.keralapolice.gov.in/storage-kozhikodecity_keralapolice_gov_in/pages/custom/table/table-UwZE1DXQzd0s8Aolj9aoSFnlP.pdf",
+      "title": "Protect Yourself in the Digital World",
+      "publisher": "Kerala Police (Kozhikode City)",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "Victims are subsequently requested to deposit money in a bank account as processing fee or tax.",
+        "they are told that this is possible only if they reach around 50 lakh or above in profits.",
+        "The victim will be intimidated telling that they are under virtual Arrest.",
+        "The fraudster tells the victim to make a transaction of a very small amount to update KYC",
+        "Victims receive messages from fake Customs officers, demanding customs fees to release the package",
+        "They also replace the original number of the banks, shops or any other establishment by editing the contact details on Google Maps."
+      ],
+      "notes": "Booklet covering ten scam types; no date printed."
+    },
+    {
+      "id": "trai_pr_71_2025",
+      "url": "https://trai.gov.in/sites/default/files/2025-08/PR_No.71of2025.pdf",
+      "title": "Press Release No. 71/2025: TRAI Issues Advisory on Fraudulent Activities Misusing TRAI's Name",
+      "publisher": "Telecom Regulatory Authority of India (TRAI)",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "callers impersonate TRAI or law enforcement officials and falsely accuse individuals of telecom or financial violations",
+        "coerced to transfer money under the pretext of bail, fines, or verification",
+        "Calls or messages falsely claiming that a mobile number will be disconnected due to KYC issues unless immediate action is taken.",
+        "Fraudulent proposals offering high rental income in exchange for upfront registration fees"
+      ],
+      "notes": "Date not legible in the extracted text; URL path says 2025-08."
+    },
+    {
+      "id": "nagpur_rural_courier_parcel",
+      "url": "https://nagpurgraminpolice.gov.in/courier-parcel-scam-awareness-marathi/",
+      "title": "कुरिअर / पार्सल फसवणूक: बनावट कॉलपासून सावध राहा!",
+      "publisher": "Nagpur Rural Police",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "तुमच्या नावाने संशयास्पद पार्सल आले आहे, पार्सलमध्ये बेकायदेशीर वस्तू सापडल्या आहेत किंवा तुमच्यावर पोलिसांची कारवाई होणार आहे",
+        "पार्सल ट्रॅकिंग किंवा डिलिव्हरी शुल्काच्या नावाखाली संशयास्पद लिंक पाठवून माहिती चोरण्याचा प्रयत्न"
+      ],
+      "notes": "Marathi; page truncated by the fetch tool."
+    },
+    {
+      "id": "nagpur_rural_fake_dp",
+      "url": "https://nagpurgraminpolice.gov.in/fake-whatsapp-dp-scam-marathi/",
+      "title": "बनावट WhatsApp DP वापरून फसवणूक! मित्र किंवा अधिकारी बनून पैसे मागणाऱ्यांपासून सावध राहा",
+      "publisher": "Nagpur Rural Police",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "यानंतर संबंधित व्यक्तीच्या संपर्कातील लोकांना संदेश पाठवून तातडीने पैसे पाठवण्यास सांगितले जाते.",
+        "नवीन नंबरवरून पैशांची मागणी",
+        "ही बाब कोणालाही सांगू नका, असे सांगून व्यवहार गुप्त ठेवण्यास सांगणे."
+      ],
+      "notes": "Marathi; page truncated by the fetch tool."
+    },
+    {
+      "id": "nagpur_rural_upi_collect",
+      "url": "https://nagpurgraminpolice.gov.in/upi-collect-request-fraud-marathi/",
+      "title": "UPI Collect Request फसवणूक: एका चुकीच्या क्लिकमुळे बँक खाते होऊ शकते रिकामे! सावध राहा",
+      "publisher": "Nagpur Rural Police",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "तुम्हाला बक्षीस, रिफंड, विक्रीचे पैसे किंवा इतर कारणाने पैसे मिळणार असल्याचे सांगतात.",
+        "पैसे मिळवण्याच्या नावाखाली PIN टाकण्यास सांगितले जाते"
+      ],
+      "notes": "Marathi; page truncated by the fetch tool."
+    },
+    {
+      "id": "nagpur_rural_mule_whatsapp",
+      "url": "https://nagpurgraminpolice.gov.in/whatsapp-mule-account-cyber-fraud-awareness/",
+      "title": "सावधान! म्यूल अकाउंट भाड्याने देणे पडू शकते महागात; WhatsApp अकाउंट फसवणुकीपासून कसे वाचाल?",
+      "publisher": "Nagpur Rural Police (relaying Maharashtra Cyber Police)",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "कोणीतरी WhatsApp OTP किंवा QR कोड मागते.",
+        "अनोळखी व्यक्ती बँक खाते वापरण्यासाठी कमिशन देण्याची ऑफर देते."
+      ],
+      "notes": "Marathi; page truncated by the fetch tool."
+    },
+    {
+      "id": "meghalaya_cid_whatsapp",
+      "url": "https://meghalaya.gov.in/sites/default/files/press_release/Advisory_0.pdf",
+      "title": "WhatsApp based impersonation attacks (advisory)",
+      "publisher": "CID Meghalaya Police",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "the pretext that he is attending a very urgent meeting and is unable to make calls and hence, asking favour from them to purchase Amazon E-gift cards for him"
+      ],
+      "notes": "English, Khasi and Garo text."
+    },
+    {
+      "id": "icici_job_investment",
+      "url": "https://www.icici.bank.in/online-safe-banking/fraud-prevention/job-investment-scam",
+      "title": "Fraud Prevention: Part time job / Investment scam",
+      "publisher": "ICICI Bank",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "SECONDARY_REPORTING",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "Fraudsters pretend to be hiring agents offering part time jobs",
+        "They will claim that you owe money and threaten you with legal action or arrest",
+        "You may be asked to transfer money to an account to 'keep it safe'"
+      ],
+      "notes": "No date printed."
+    },
+    {
+      "id": "icici_online_scams",
+      "url": "https://www.icici.bank.in/personal-banking/help/online-safe-banking/customer-education/online-scams",
+      "title": "Online Scams",
+      "publisher": "ICICI Bank",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "SECONDARY_REPORTING",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "Contests and lotteries that you had not registered for, asking you to make a payment for receiving your prize",
+        "Phone calls or SMSes offering jobs that you had not applied for",
+        "intimations of gifts or inheritances supposed to originate from a foreign country"
+      ],
+      "notes": "No date printed."
+    },
+    {
+      "id": "dot_fake_traffic_challan",
+      "url": "https://sancharsaathi.gov.in/SancharSaathiDocuments/KeepYourselfAwareDocuments/FakeTrafficChallan.pdf",
+      "title": "Fake Traffic Challan Scam",
+      "publisher": "Department of Telecommunications (Sanchar Saathi)",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "\"Unpaid Challan? Pay immediately\"",
+        "Traffic Police NEVER send direct payment links via SMS, WhatsApp, or Email"
+      ],
+      "notes": "Infographic. Held-out type (not in the §6.7 taxonomy)."
+    },
+    {
+      "id": "nagpurtoday_msedcl",
+      "url": "https://www.nagpurtoday.in/maharashtra-state-electricity-distribution-company-limited-warns-consumers-against-fake-power-bill-payment-messages/",
+      "title": "MSEDCL Warns Consumers Against Fake Power Bill Payment Messages",
+      "publisher": "Nagpur Today",
+      "published": "2026-02-21",
+      "retrieved_at": "2026-12-11",
+      "tier": "SECONDARY_REPORTING",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "Your electricity bill is not updated and supply will be disconnected tonight.",
+        "Contact immediately on the given mobile number.",
+        "they are sent bogus payment links and asked to download software."
+      ],
+      "notes": "Quotes the fake message (first two excerpts)."
+    },
+    {
+      "id": "hansindia_apepdcl",
+      "url": "https://www.thehansindia.com/news/cities/visakhapatnam/fraudsters-lay-a-new-trap-for-electricity-consumers-1145798",
+      "title": "Fraudsters lay a new trap for electricity consumers",
+      "publisher": "The Hans India",
+      "published": "2026-11-26",
+      "retrieved_at": "2026-12-11",
+      "tier": "SECONDARY_REPORTING",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "A message warning that electricity supply will be disconnected after 8 pm unless an outstanding bill is paid immediately",
+        "update their payment details or click a link to avoid disconnection"
+      ],
+      "notes": "Reporter's description, not a verbatim SMS."
+    },
+    {
+      "id": "rbl_electricity",
+      "url": "https://www.rbl.bank.in/customer-knowledge-center/electricity-bill-payment-scam-awareness",
+      "title": "Stay Alert: Don't Fall Victim to Electricity Bill Payment Scams!",
+      "publisher": "RBL Bank",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "SECONDARY_REPORTING",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "Sending SMS/WhatsApp messages warning that electricity supply will be cut off due to unpaid bills.",
+        "Asking victims to click on links or download mobile apps for bill payment."
+      ],
+      "notes": "No date printed."
+    },
+    {
+      "id": "newstoday_tnpdcl",
+      "url": "https://newstodaynet.com/2026/09/18/new-cyber-scam-targets-electricity-consumers-2/",
+      "title": "New cyber scam targets electricity consumers",
+      "publisher": "News Today (Chennai)",
+      "published": "2026-09-18",
+      "retrieved_at": "2026-12-11",
+      "tier": "SECONDARY_REPORTING",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "warning them that their power connection will be disconnected if their previous month's bill is not updated.",
+        "the number appeared under the name 'billupdate EB'.",
+        "The messages typically ask consumers to contact a mobile number or share payment screenshots and bill details."
+      ],
+      "notes": "Tamil Nadu (TNPDCL)."
+    },
+    {
+      "id": "kollam_city_cyber_2022",
+      "url": "https://ps.keralapolice.gov.in/kollamcitycyber-ps/good-works/socialmedia-3012",
+      "title": "Man arrested for committing financial fraud through social media",
+      "publisher": "Kollam City Cyber Police Station, Kerala Police",
+      "published": "2022-06-09",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "claiming that he was the richest man living abroad",
+        "he got a fake phone call from a customs official and informed him that a gift worth crores of rupees had arrived",
+        "he had to pay customs duty to receive it"
+      ],
+      "notes": "Arrest report, not a warning."
+    },
+    {
+      "id": "rbi_pr_2021_22_1630",
+      "url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=53185",
+      "title": "Consumer Awareness - Cyber Threats and Frauds (Press Release 2021-2022/1630)",
+      "publisher": "Reserve Bank of India",
+      "published": "2022-01-28",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "sending fake payment requests with messages like ‘Enter your UPI PIN’ to receive money",
+        "phone calls pretending to be from bank / non-bank e-wallet providers",
+        "threatening the blocking of your account on the pretext of non-updation of KYC"
+      ],
+      "notes": ""
+    },
+    {
+      "id": "rbi_pr_2009_10_168",
+      "url": "https://www.rbi.org.in/scripts/BS_PressReleaseDisplay.aspx?prid=21110",
+      "title": "Beware of Fictitious Offers/Lottery Winnings/Cheap Fund Offers: RBI (Press Release 2009-2010/168)",
+      "publisher": "Reserve Bank of India",
+      "published": "2009-07-30",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "impersonating as senior officials of the Reserve Bank with telephone numbers and/or fictitious e-mail IDs",
+        "advised public to deposit money in these accounts towards various charges, taxes, duties, etc."
+      ],
+      "notes": ""
+    },
+    {
+      "id": "rbi_pr_2014_15_1046",
+      "url": "https://www.rbi.org.in/commonman/English/Scripts/PressReleases.aspx?Id=1499",
+      "title": "Credit Card in the name of RBI: RBI cautions Once More about the Newest Kind of Fraud perpetrated in its Name (Press Release 2014-2015/1046)",
+      "publisher": "Reserve Bank of India",
+      "published": "2014-11-21",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "Fictitious offers of large sum of money/lottery winnings by email or through phone calls by posing as RBI official.",
+        "Offer of employment in the Reserve Bank through email"
+      ],
+      "notes": "Printed date 21/11/2014."
+    },
+    {
+      "id": "rbi_alert_list_2024_10",
+      "url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=58949",
+      "title": "RBI updates the Alert List of unauthorised forex trading platforms (Press Release 2024-2025/1351)",
+      "publisher": "Reserve Bank of India",
+      "published": "2024-10-22",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "has added the following entities/platforms/websites to the Alert List of unauthorised forex trading platforms."
+      ],
+      "notes": "Lists 13 entities; describes no message. Eval items citing it are composed promotions for a listed entity."
+    },
+    {
+      "id": "rbi_alert_list_2025_11",
+      "url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=61646",
+      "title": "RBI updates the Alert List of unauthorised forex trading platforms (Press Release 2025-2026/1530)",
+      "publisher": "Reserve Bank of India",
+      "published": "2025-11-19",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "has added the following entities/platforms/websites to the Alert List of unauthorised forex trading platforms."
+      ],
+      "notes": "Lists 7 entities; describes no message."
+    },
+    {
+      "id": "crpf_cyber_byte_jul_2025",
+      "url": "https://crpf.mha.gov.in/Upload/MediaGallery/692072025.pdf",
+      "title": "Cyber Byte (CRPF Comn & IT Directorate bulletin): Kedarnath helicopter booking scam",
+      "publisher": "Central Reserve Police Force (CRPF), Communication & IT Directorate",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "cybercriminals are targeting devotees by creating fake websites and social media pages offering fraudulent helicopter ticket bookings to Kedarnath Dham."
+      ],
+      "notes": "Two-column layout; excerpt from pdftotext -raw. Held-out type."
+    },
+    {
+      "id": "crpf_cyber_byte_dec",
+      "url": "https://crpf.mha.gov.in/Upload/MediaGallery/CYBER_BYTE_DEC_26012026.pdf",
+      "title": "Cyber Byte December (CRPF): WhatsApp Web Account Renting Scam",
+      "publisher": "Central Reserve Police Force (CRPF), Communication & IT Directorate",
+      "published": null,
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "These ads claim that people can \"earn money automatically\" just by linking their WhatsApp accounts.",
+        "Avoid advertisements claiming \"automatic income\" or \"earn 5,000 per day\"."
+      ],
+      "notes": "Held-out type (account renting / mule)."
+    },
+    {
+      "id": "sebi_pr_27_2024",
+      "url": "https://www.sebi.gov.in/sebi_data/attachdocs/nov-2024/1730717924773.pdf",
+      "title": "PR No.27/2024: Advisory on unauthorized virtual trading / gaming platforms",
+      "publisher": "Securities and Exchange Board of India (SEBI)",
+      "published": "2024-11-04",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "pdftotext",
+      "excerpts": [
+        "offering virtual trading services or paper trading or fantasy games to the public based on stock price data of listed companies."
+      ],
+      "notes": "Held-out type (virtual trading / fantasy games)."
+    },
+    {
+      "id": "rbi_pr_2020_21_819",
+      "url": "https://www.rbi.org.in/Scripts/BS_PressReleaseDisplay.aspx?prid=50846",
+      "title": "RBI Cautions against unauthorised Digital Lending Platforms/Mobile Apps (Press Release 2020-2021/819)",
+      "publisher": "Reserve Bank of India",
+      "published": "2020-12-23",
+      "retrieved_at": "2026-12-11",
+      "tier": "PRIMARY_OFFICIAL",
+      "pool": "eval",
+      "read_via": "web-fetch",
+      "excerpts": [
+        "on promises of getting loans in quick and hassle-free manner",
+        "excessive rates of interest and additional hidden charges being demanded from borrowers",
+        "adoption of unacceptable and high-handed recovery methods",
+        "misuse of agreements to access data on the mobile phones of the borrowers",
+        "consumers should never share copies of KYC documents with unidentified persons"
+      ],
+      "notes": "Eval-pool source for loan_app (the only one; the library's loan_app rows cite rbi_beaware)."
+    }
+  ]
+}

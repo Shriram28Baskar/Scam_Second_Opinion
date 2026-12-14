@@ -41,6 +41,7 @@
   "evidence.DOMAIN_NEW": "The website was created only {days} days ago.",
   "evidence.SAFE_BROWSING_HIT": "This link is flagged by Google Safe Browsing as potentially harmful.",
   "evidence.SHORTENER_CHAIN": "The short link actually leads to {finalDomain}.",
+  "evidence.SCRIPT_MATCH": "The wording closely resembles a known scam script ({type}).",
   "tactic.URGENCY": "it pushes you to act immediately",
   "tactic.FEAR_THREAT": "it uses threats or fear",
   "tactic.AUTHORITY_IMPERSONATION": "it pretends to be an official authority",
@@ -253,5 +254,19 @@
   "paid.alreadyTold": "I've already told {guardian}.",
   "missing.document_content": "I couldn't open the attached file, so I haven't read what it says.",
   "chat.documentNotRead": "I couldn't open the attached file, so I checked only its name and any message sent with it. Don't install or open anything from it, and don't follow its instructions, until you've checked with someone you trust.",
-  "chat.contactNoPhone": "That contact card has no phone number for me to check. Please send the number as text."
+  "chat.contactNoPhone": "That contact card has no phone number for me to check. Please send the number as text.",
+  "limit.script_similarity": "Similar wording is not proof: a genuine message can resemble a scam script, and the library is small and mostly written by us from official warnings.",
+  "missing.script_similarity": "We couldn't compare this with known scam scripts.",
+  "scamType.stock_tip_group": "stock-tip group",
+  "scamType.digital_arrest": "\"digital arrest\"",
+  "scamType.kyc_block": "KYC / account block",
+  "scamType.family_new_number": "family member on a new number",
+  "scamType.task_job_scam": "task-based part-time job",
+  "scamType.electricity_disconnect": "electricity disconnection",
+  "scamType.parcel_customs": "parcel held at customs",
+  "scamType.romance_grooming": "online romance",
+  "scamType.loan_app": "instant loan app",
+  "scamType.refund_reversal": "refund or payment reversal",
+  "scamType.lottery_prize": "lottery or prize",
+  "scamType.forex_crypto_platform": "forex or crypto trading platform"
 }

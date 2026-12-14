@@ -183,6 +183,19 @@ export function guardianStoreContract(name: string, make: () => Promise<Guardian
       expect(await s.claimRealerts(T0 + 12 * MIN, 10 * MIN, 10)).toEqual([]);
     });
 
+    it("re-alerts: a guardian whose first attempt failed (never sent) is not counted as alerted, so gets a first alert, not a reminder", async () => {
+      const { circleId } = (await invite("1")) as { circleId: string };
+      await s.acceptInvite(H("1"), priya, T0, 3);
+      await invite("2");
+      await s.acceptInvite(H("2"), ravi, T0, 3);
+      const incidentId = randomUUID();
+      await s.insertAlert(alert({ circleId, guardianId: priya, incidentId, sentAt: null }));
+      await s.insertAlert(alert({ circleId, guardianId: ravi, incidentId, channel: "telegram", sentAt: T0 + 1000 }));
+      const due = await s.claimRealerts(T0 + 11 * MIN, 10 * MIN, 10);
+      expect(due).toHaveLength(1);
+      expect(due[0].alerted).toEqual([ravi]);
+    });
+
     it("delete my data: the elder's deletion removes the circle, invites and alerts; a guardian's removes the membership", async () => {
       const { circleId } = (await invite("1")) as { circleId: string };
       await s.acceptInvite(H("1"), priya, T0, 3);

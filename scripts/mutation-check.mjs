@@ -63,6 +63,31 @@ const MUTATIONS = [
   // ── G4 language and size ──
   { id: "g4-own-language", file: "lib/guardian/alert.ts", from: "  if (c.lang === lang) return c;\n", to: "  return c;\n", run: UNIT("tests/guardian-system.test.ts") },
   { id: "g4-content-size", file: "lib/guardian/alert.ts", from: "  if (Buffer.byteLength(JSON.stringify(content)) > MAX_CONTENT_BYTES) delete content.seed;\n", to: "", run: UNIT("tests/guardian-system.test.ts") },
+  // ── Day 6: script similarity (§6.3, C9, §6.3a.10) ──
+  { id: "d6-c9-synthetic-only", file: "lib/pipeline/checks/scripts.ts", from: `const syntheticOnly = qualifying.every((m) => m.sourceTier === "SYNTHETIC");`, to: "const syntheticOnly = false;", run: UNIT("tests/scripts-library.test.ts") },
+  { id: "d6-bound-strong", file: "lib/pipeline/checks/scripts.ts", from: "export const BOUND_STRONG = 0.85;", to: "export const BOUND_STRONG = 0.8;", run: UNIT("tests/scripts-library.test.ts") },
+  { id: "d6-bound-medium", file: "lib/pipeline/checks/scripts.ts", from: "export const BOUND_MEDIUM = 0.75;", to: "export const BOUND_MEDIUM = 0.7;", run: UNIT("tests/scripts-library.test.ts") },
+  { id: "d6-redact-before-embed", file: "lib/pipeline/checks/scripts.ts", from: "matches = await matcher.match(redact(text));", to: "matches = await matcher.match(text);", run: UNIT("tests/scripts-library.test.ts") },
+  { id: "d6-ai-inference-provenance", file: "lib/pipeline/checks/scripts.ts", from: `provenance: "SIMILARITY_MATCH",`, to: `provenance: "REGISTRY_LOOKUP",`, run: UNIT("tests/scripts-library.test.ts") },
+  { id: "d6-library-licence", file: "lib/scripts/library.ts", from: `if ((row.source_tier === "SYNTHETIC" || row.dataset) && !row.licence) problems.push`, to: `if (false) problems.push`, run: UNIT("tests/scripts-library.test.ts") },
+  { id: "d6-library-pool", file: "lib/scripts/library.ts", from: `if (src.pool !== "library") problems.push`, to: `if (false) problems.push`, run: UNIT("tests/scripts-library.test.ts") },
+  { id: "d6-sql-synthetic-licence", file: "supabase/migrations/0006_scripts.sql", from: "check (source_tier <> 'SYNTHETIC' or licence is not null)", to: "check (true)", run: DB("tests/db/scripts.test.ts") },
+  { id: "d6-sql-rpc-least-privilege", file: "supabase/migrations/0006_scripts.sql", from: "revoke all on function match_scripts(extensions.vector, int) from public, anon, authenticated;", to: "grant execute on function match_scripts(extensions.vector, int) to anon, authenticated;", run: DB("tests/db/scripts.test.ts") },
+  // ── Day 6: eval leakage controls (§12.1a) and labels (§12.1) ──
+  { id: "d6-leak-library-group", file: "lib/eval/dataset.ts", from: "if (libGroups.has(it.source_group)) v.push", to: "if (false) v.push", run: UNIT("tests/eval-dataset.test.ts") },
+  { id: "d6-leak-library-hash", file: "lib/eval/dataset.ts", from: "else if (libHashes.has(textHash(t))) v.push", to: "else if (false) v.push", run: UNIT("tests/eval-dataset.test.ts") },
+  { id: "d6-leak-derived-group", file: "lib/eval/dataset.ts", from: "else if (parent.source_group !== it.source_group) v.push", to: "else if (false) v.push", run: UNIT("tests/eval-dataset.test.ts") },
+  { id: "d6-leak-tune-test-hash", file: "lib/eval/dataset.ts", from: "if (hit) v.push(`2: test item", to: "if (false) v.push(`2: test item", run: UNIT("tests/eval-dataset.test.ts") },
+  { id: "d6-split-frozen", file: "lib/eval/dataset.ts", from: "if (h !== a.lock.sha256 && !a.lock.changes.some((c) => c.sha256 === h)) v.push", to: "if (false) v.push", run: UNIT("tests/eval-dataset.test.ts") },
+  { id: "d6-novel-held-out", file: "lib/eval/dataset.ts", from: `if (it.set === "novel" && it.scam_type && libTypes.has(it.scam_type)) v.push`, to: "if (false) v.push", run: UNIT("tests/eval-dataset.test.ts") },
+  { id: "d6-attested-eval-pool", file: "lib/eval/dataset.ts", from: `if (src[1].pool !== "eval") e.push`, to: "if (false) e.push", run: UNIT("tests/eval-dataset.test.ts") },
+  { id: "d6-headline-confirmed-only", file: "lib/eval/metrics.ts", from: `rows.filter((r) => r.partition === "test" && r.confirmed)`, to: `rows.filter((r) => r.partition === "test")`, run: UNIT("tests/eval-metrics.test.ts") },
+  { id: "d6-review-no-benign-to-scam", file: "lib/eval/review.ts", from: `if (it.set === "benign" && answer === "scam") {`, to: "if (false) {", run: UNIT("tests/eval-review.test.ts") },
+  { id: "d6-cache-namespace", file: "lib/eval/cache.ts", from: `this.dir = join(o.dir, o.namespace, "llm");`, to: `this.dir = join(o.dir, "llm");`, run: UNIT("tests/eval-cache.test.ts") },
+  { id: "d6-script-off-by-default", file: "lib/server/scripts.ts", from: `if (env.SCRIPT_SIMILARITY !== "on" || !env.GEMINI_API_KEY`, to: `if (!env.GEMINI_API_KEY`, run: UNIT("tests/env.test.ts") },
+  { id: "d6-review-pending-only", file: "lib/eval/review.ts", from: `if (it.label_provenance !== "pending:owner") {`, to: "if (false) {", run: UNIT("tests/eval-review.test.ts") },
+  { id: "realert-alerted-sent-only-memory", file: "lib/guardian/store.ts", from: "incident.filter((x) => x.sentAt !== null).map((x) => x.guardianId)", to: "incident.map((x) => x.guardianId)", run: UNIT("tests/guardian-store.test.ts") },
+  { id: "realert-alerted-sent-only-sql", file: "supabase/migrations/0004_guardian.sql", from: "from alerts where incident_id = v_inc and sent_at is not null)));", to: "from alerts where incident_id = v_inc)));", run: DB("tests/db/guardian.test.ts") },
 ];
 
 const filters = process.argv.slice(2);

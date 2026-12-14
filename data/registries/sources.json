@@ -104,6 +104,19 @@
       "verified_by": "system: own fetcher, no external authority claimed",
       "verified_at": "2026-11-28",
       "verification_ref": "none"
+    },
+    "scam_script_library": {
+      "name": "Scam-script library (paraphrased and composed from public advisories)",
+      "source_url": null,
+      "official_hosts": [],
+      "tier": "SYNTHETIC",
+      "max_age_days": 365,
+      "publisher_cadence_note": "Built in this repo (data/scripts, data/sources/advisories.json). Each row cites the advisory it was paraphrased or composed from; most rows are SYNTHETIC (composed from a described modus operandi). max_age_days=365 is PROPOSED; similarity is validationClass MODEL, so freshness is NOT_APPLICABLE.",
+      "verification_status": "unverified",
+      "verified_by": null,
+      "verified_at": null,
+      "verification_ref": "V-SCRIPTS",
+      "research_notes": "2026-12-11: advisories read via web fetch / pdftotext; none verified by a person. The owner verifies the cited sources and the paraphrases (V12/V13)."
     }
   }
 }

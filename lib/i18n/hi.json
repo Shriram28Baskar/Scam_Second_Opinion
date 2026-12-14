@@ -41,6 +41,7 @@
   "evidence.DOMAIN_NEW": "यह वेबसाइट सिर्फ़ {days} दिन पहले बनी है।",
   "evidence.SAFE_BROWSING_HIT": "Google Safe Browsing ने इस लिंक को संभावित रूप से हानिकारक बताया है।",
   "evidence.SHORTENER_CHAIN": "यह छोटा लिंक असल में {finalDomain} पर जाता है।",
+  "evidence.SCRIPT_MATCH": "इसकी भाषा एक जाने-माने धोखाधड़ी संदेश ({type}) से काफ़ी मिलती है।",
   "tactic.URGENCY": "यह आपको तुरंत कुछ करने के लिए दबाव डालता है",
   "tactic.FEAR_THREAT": "यह धमकी या डर का इस्तेमाल करता है",
   "tactic.AUTHORITY_IMPERSONATION": "यह किसी सरकारी अधिकारी होने का नाटक करता है",
@@ -253,5 +254,19 @@
   "paid.alreadyTold": "मैं {guardian} को पहले ही बता चुका हूं।",
   "missing.document_content": "मैं संलग्न फ़ाइल खोल नहीं सका, इसलिए उसमें क्या लिखा है वह नहीं पढ़ा।",
   "chat.documentNotRead": "मैं संलग्न फ़ाइल खोल नहीं सका, इसलिए सिर्फ़ उसका नाम और साथ भेजा मैसेज जाँचा। किसी भरोसेमंद व्यक्ति से पूछे बिना उससे कुछ इंस्टॉल न करें, न खोलें, न उसके निर्देश मानें।",
-  "chat.contactNoPhone": "इस कॉन्टैक्ट कार्ड में जाँचने के लिए कोई फ़ोन नंबर नहीं है। कृपया नंबर टाइप करके भेजें।"
+  "chat.contactNoPhone": "इस कॉन्टैक्ट कार्ड में जाँचने के लिए कोई फ़ोन नंबर नहीं है। कृपया नंबर टाइप करके भेजें।",
+  "limit.script_similarity": "मिलती-जुलती भाषा सबूत नहीं है: असली संदेश भी ऐसा लग सकता है, और हमारा संग्रह छोटा है और ज़्यादातर सरकारी चेतावनियों के आधार पर हमने ही लिखा है।",
+  "missing.script_similarity": "हम इसे जाने-माने धोखाधड़ी संदेशों से नहीं मिला सके।",
+  "scamType.stock_tip_group": "शेयर टिप ग्रुप",
+  "scamType.digital_arrest": "\"डिजिटल अरेस्ट\"",
+  "scamType.kyc_block": "KYC / खाता बंद",
+  "scamType.family_new_number": "नए नंबर से परिवार का सदस्य",
+  "scamType.task_job_scam": "टास्क वाली पार्ट-टाइम नौकरी",
+  "scamType.electricity_disconnect": "बिजली कटने की धमकी",
+  "scamType.parcel_customs": "कस्टम में रुका पार्सल",
+  "scamType.romance_grooming": "ऑनलाइन दोस्ती / रोमांस",
+  "scamType.loan_app": "इंस्टेंट लोन ऐप",
+  "scamType.refund_reversal": "रिफ़ंड या पैसे वापसी",
+  "scamType.lottery_prize": "लॉटरी या इनाम",
+  "scamType.forex_crypto_platform": "फ़ॉरेक्स या क्रिप्टो ट्रेडिंग प्लेटफ़ॉर्म"
 }

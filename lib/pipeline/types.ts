@@ -266,6 +266,9 @@ export interface VersionManifest {
   checkVersions: Record<string, string>;
   registrySnapshotIds: string[];
   curatedFileHashes: Record<string, string>;
+  /** §6.3a.10: hash over (id, text, source_tier) of the script library used, and its embedding model. */
+  scriptLibraryVersion?: string;
+  embeddingModel?: string;
   llm?: { provider: string; modelId: string };
   evidenceSchemaVersion: string;
 }

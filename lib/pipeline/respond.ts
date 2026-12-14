@@ -49,6 +49,10 @@ function evidenceText(e: Evidence, lang: Language): string {
     const code = String(e.params.tactic ?? e.code.replace(/^TACTIC_/, ""));
     return t(lang, "ui.aiHedge", { text: t(lang, `tactic.${code}`) });
   }
+  if (e.checkId === "script_similarity") {
+    // AI inference (§6.3): always the AI hedge, with the localised type name.
+    return t(lang, "ui.aiHedge", { text: t(lang, "evidence.SCRIPT_MATCH", { type: t(lang, `scamType.${String(e.params.type)}`) }) });
+  }
   const base = t(lang, `evidence.${e.code}`, params);
   if (e.reliability === "DIRECT" || e.informational || e.severity === "REASSURING") return base;
   return t(lang, "ui.hedge", { text: base });
