@@ -108,6 +108,16 @@ const MUTATIONS = [
   { id: "otp-delivery-rupee", file: "lib/pipeline/checks/rules.ts", from: " || RUPEE.test(text)) return false;", to: ") return false;", run: UNIT("tests/checks.test.ts") },
   { id: "otp-delivery-phone-any-script", file: "lib/pipeline/checks/rules.ts", from: "(?:\\p{Nd}[\\s()./+\\u2010-\\u2015-]{0,3}){8,}", to: "(?:\\d[\\s-]?){10,}", run: UNIT("tests/checks.test.ts") },
   { id: "otp-delivery-fail-closed", file: "lib/pipeline/checks/rules.ts", from: "if (n >= OTP_SCAN_MAX) return false;", to: "if (n >= OTP_SCAN_MAX) return true;", run: UNIT("tests/checks.test.ts") },
+  { id: "sebi-xls-ole2-only", file: "lib/registry/xls.ts", from: "return bytes.length >= 8 && OLE2_MAGIC.every((b, i) => bytes[i] === b);", to: "return true;", run: UNIT("tests/registry-xls.test.ts") },
+  { id: "sebi-xls-title-mismatch", file: "lib/registry/sebi.ts", from: "if (!TITLES[registry].test(list.trim())) return fail(", to: "if (false) return fail(", run: UNIT("tests/registry-xls.test.ts") },
+  { id: "sebi-xls-title-required", file: "lib/registry/sebi.ts", from: '} else if (layout === "xls") {', to: "} else if (false) {", run: UNIT("tests/registry-xls.test.ts") },
+  { id: "sebi-xls-group-header", file: "lib/registry/sebi.ts", from: "const keys = [headerKey(h), headerKey(`${group} ${h}`)];", to: "const keys = [headerKey(h)];", run: UNIT("tests/registry-xls.test.ts") },
+  { id: "sebi-exception-exact-name", file: "lib/registry/sebi.ts", from: "reg === r.reg_no && name === r.name", to: "reg === r.reg_no", run: UNIT("tests/registry-xls.test.ts") },
+  { id: "sebi-exception-per-registry", file: "lib/registry/sebi.ts", from: "...(f.skip_patterns[registry] ?? []).map(", to: "...Object.values(f.skip_patterns).flat().map(", run: UNIT("tests/registry-xls.test.ts") },
+  { id: "sebi-merge-brokers-only", file: "lib/registry/sebi.ts", from: '} else if (registry === "sebi_broker") {', to: "} else if (true) {", run: UNIT("tests/registry-xls.test.ts") },
+  { id: "sebi-merge-separator-refused", file: "lib/registry/sebi.ts", from: 'if (name.includes("|")) report.errors.push(', to: "if (false) report.errors.push(", run: UNIT("tests/registry-xls.test.ts") },
+  { id: "sebi-check-any-registered-name", file: "lib/pipeline/checks/registry.ts", from: "const names = registeredNames(row.name);", to: "const names = [row.name];", run: UNIT("tests/checks.test.ts") },
+  { id: "sebi-asof-must-agree", file: "lib/registry/ingest.ts", from: "if (r.publisherAsOf && input.statedAsOf && r.publisherAsOf !== input.statedAsOf) {", to: "if (false) {", run: UNIT("tests/registry-xls.test.ts") },
   { id: "g8-spoken-sebi-stt-only", file: "lib/pipeline/extract.ts", from: `if (origin === "stt") extractSpokenSebi(text, inputs);`, to: "extractSpokenSebi(text, inputs);", run: UNIT("tests/extract.test.ts") },
 ];
 

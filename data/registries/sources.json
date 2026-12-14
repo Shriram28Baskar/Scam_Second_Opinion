@@ -1,5 +1,5 @@
 {
-  "note": "Per-source metadata (§6.3a.3). An entry counts as verified only when verification_status = 'verified' AND verified_by and verified_at are set by a person. max_age_days is required with no default (U1): the values below are PROPOSED and must be confirmed by the owner. research_notes record what was found during automated research; they are not verification.",
+  "note": "Per-source metadata (§6.3a.3). An entry counts as verified only when verification_status = 'verified' AND verified_by and verified_at are set by a person. max_age_days is required with no default (U1): the owner confirmed SEBI 120, RBI 400, brand domains 90 and shorteners 180 on 2026-12-15 (freshness windows only; this is not source verification). research_notes record what was found during automated research; they are not verification.",
   "sources": {
     "sebi_register": {
       "name": "SEBI Recognised Intermediaries",
@@ -11,7 +11,7 @@
       ],
       "tier": "PRIMARY_OFFICIAL",
       "max_age_days": 120,
-      "publisher_cadence_note": "Irregular. Per-category lists (IA, RA, brokers, PMS) on SEBI's Recognised Intermediaries page carry their own 'as on' date; a search snippet (unverified) showed IA and RA dated 2026-09-25. max_age_days=120 is PROPOSED from that cadence (plan B3 option a) and needs owner confirmation. IA/RA administration reportedly moved to BSE (ASB).",
+      "publisher_cadence_note": "Irregular. Per-category lists (IA, RA, brokers, PMS) on SEBI's Recognised Intermediaries page carry their own 'as on' date; a search snippet (unverified) showed IA and RA dated 2026-09-25. max_age_days=120 from that cadence (plan B3 option a), confirmed by the owner 2026-12-15. The 2026-12-14 exports are each dated in their title row. IA/RA administration reportedly moved to BSE (ASB).",
       "verification_status": "unverified",
       "verified_by": null,
       "verified_at": null,
@@ -28,7 +28,7 @@
       ],
       "tier": "PRIMARY_OFFICIAL",
       "max_age_days": 400,
-      "publisher_cadence_note": "Irregular; the list is updated by press release. On 2026-11-28 the page said 'Updated as on November 19, 2025'. max_age_days=400 is PROPOSED from that cadence (plan B3 option a) and needs owner confirmation.",
+      "publisher_cadence_note": "Irregular; the list is updated by press release. On 2026-11-28 the page said 'Updated as on November 19, 2025'. max_age_days=400 from that cadence (plan B3 option a), confirmed by the owner 2026-12-15.",
       "verification_status": "unverified",
       "verified_by": null,
       "verified_at": null,

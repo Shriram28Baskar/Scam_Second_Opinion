@@ -14,8 +14,8 @@ in `data/manifest.json`; a changed file without a new manifest makes its checks 
   `source_url` is already filled in).
 - `data/sources/advisories.json`: per advisory, add `verification_status`, `verified_by`, `verified_at`.
 
-`max_age_days` values (SEBI 120, RBI 400, brand domains 90, shorteners 180) are **proposals** (U1/B3). Confirm or change
-them while you're there.
+`max_age_days` values (SEBI 120, RBI 400, brand domains 90, shorteners 180) were **confirmed by you on 2026-12-15**
+(U1/B3). They set how old a copy may be before its evidence is capped; they don't verify the source itself.
 
 ---
 
@@ -37,14 +37,18 @@ Today no message containing a link can ever be NO_SIGNS_FOUND, and a real Safe B
 |---|---|---|
 | `rbi_alert_list` | The page is RBI's official Alert List of unauthorised forex trading platforms; it shows an "Updated as on" date; our ingest saw 95 entities / 97 rows as of 2025-11-19 (`npm run ingest -- --registry rbi_alert --fetch --dry-run` prints today's count to compare) | https://rbi.org.in/scripts/Bs_viewcontent.aspx?Id=4235 |
 
-## 3. SEBI register: `SEBI_REG_NOT_FOUND` can prove a scam (the headline demo; needs B6 first)
+## 3. SEBI register: `SEBI_REG_NOT_FOUND` can prove a scam (the headline demo)
+
+**Ingested 2026-12-14** from your downloads: IA 1,108, RA 2,473, PMS 544 rows, active on the Mumbai project, dated
+14 Dec 2026 from each file's title. Brokers not yet (see the plan log). Today a made-up number gives
+`SEBI_REG_NOT_FOUND` at MEDIUM only, because this source is unverified; verifying it makes that proof (SCAM).
 
 | Entry | What to confirm | Primary link |
 |---|---|---|
-| `sebi_register` | Download the IA and RA lists (and broker/PMS if you want them) from SEBI's Recognised Intermediaries page in a browser; tell me the folder; after the `--file` ingest, check that a few known registration numbers are found and that the "as on" date matches the file. Then set `source_url` to the page you downloaded from | https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecognisedFpi=yes&intmId=13 (IA), `intmId=14` (RA). If those links have moved, use SEBI's home page → Intermediaries → Recognised Intermediaries |
+| `sebi_register` | Open SEBI's Recognised Intermediaries page; pick two or three names you know on the IA and RA lists and check their numbers against ours (`select reg_no, name from registry_sebi where reg_no = '…'`); confirm the exports are SEBI's own. Then set `source_url` to the page below, and `verified_by`/`verified_at` | Page: https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecognised=yes · exports (from your files' download records): `IntmExportAction.do?intmId=13` IA, `14` RA, `30` brokers, `33` PMS |
+| `data/registries/sebi_exceptions.json` | The 3 reviewed exceptions: old-style `INB…` broker numbers (skipped), `INAIFSC10001` (Aavishkaar, an IFSC adviser) and Finwizard Technology's blank number (PMS). Confirm or remove each | Your downloaded files |
 
-The IA/RA links above are where SEBI has hosted these lists; this machine couldn't resolve sebi.gov.in (2026-11-28),
-so I could not open them. Trust what you see in your browser over this table.
+The export URLs come from Windows' download record on each file (Zone.Identifier `HostUrl`), not from a guess.
 
 ## 4. Rule bases (`data/rules/rule_basis.json`)
 

@@ -7,7 +7,7 @@ import { EXTRACTOR_VERSION } from "../extract";
 import type { CheckResult, Evidence, InputValue, ValidationFailure } from "../types";
 import { makeEvidence, result, sourceRef } from "./common";
 
-export const REGISTRY_VERSION = "registry-1.0.0";
+export const REGISTRY_VERSION = "registry-1.1.0";
 
 /** Registry ids as stored in registry_snapshots.registry (spec §8.1). Each SEBI category is a separate published list. */
 export type RegistryId = "sebi_ia" | "sebi_ra" | "sebi_broker" | "sebi_pms" | "rbi_alert";
@@ -108,6 +108,29 @@ export function compareNames(claimed: string, registered: string): NameCompariso
   return shared ? "PARTIAL" : "DISJOINT";
 }
 
+/**
+ * A broker number SEBI lists under different names on different exchanges is stored once, its names
+ * joined by this separator (owner decision 2026-12-15; lib/registry/sebi.ts). Source names never
+ * contain "|": the parser refuses a file where one does.
+ */
+export const SEBI_NAME_SEPARATOR = " | ";
+
+export function registeredNames(stored: string): string[] {
+  return stored.split("|").map((n) => n.trim()).filter(Boolean);
+}
+
+const RANK: Record<NameComparison, number> = { EXACT: 2, PARTIAL: 1, DISJOINT: 0 };
+
+/** Compare against each registered name; the best match wins, and EXACT must hold for one name alone. */
+function compareRegistered(claimed: string, names: string[]): { cmp: NameComparison; name: string } {
+  let best: { cmp: NameComparison; name: string } = { cmp: "DISJOINT", name: names.join(" / ") };
+  for (const name of names) {
+    const cmp = compareNames(claimed, name);
+    if (RANK[cmp] > RANK[best.cmp]) best = { cmp, name: cmp === "EXACT" ? name : names.join(" / ") };
+  }
+  return best;
+}
+
 // ---- store failures ----
 
 /** A store call that may fail (network, database). Failure → the check is ERROR, never a crash or a guess. */
@@ -186,22 +209,24 @@ export async function checkSebiRegister(
       );
       continue;
     }
+    const names = registeredNames(row.name);
+    const shownName = names.join(" / ");
     const evidence: Evidence[] = [];
     let identityUnresolved = false;
     const base = { checkId: "sebi_register", provenance: "REGISTRY_LOOKUP" as const, source, limitations: SEBI_LIMITS };
     if (claimedNames.length === 0) {
       evidence.push(
         makeEvidence(
-          { ...base, code: "SEBI_REG_FOUND_NAME_UNCLAIMED", severity: "SOFT", informational: true, findingKind: "presence", finding: `${reg.value} is on SEBI's register (as ${row.name}); the message names no adviser to compare.`, params: { regNo: reg.value, asOfDate, registeredName: row.name } },
+          { ...base, code: "SEBI_REG_FOUND_NAME_UNCLAIMED", severity: "SOFT", informational: true, findingKind: "presence", finding: `${reg.value} is on SEBI's register (as ${shownName}); the message names no adviser to compare.`, params: { regNo: reg.value, asOfDate, registeredName: shownName } },
           reg,
         ),
       );
     }
     for (const claimed of claimedNames) {
-      const cmp = compareNames(claimed.value, row.name);
-      const params = { regNo: reg.value, asOfDate, registeredName: row.name, claimedName: claimed.value };
+      const { cmp, name: registeredName } = compareRegistered(claimed.value, names);
+      const params = { regNo: reg.value, asOfDate, registeredName, claimedName: claimed.value };
       if (cmp === "EXACT") {
-        evidence.push(makeEvidence({ ...base, code: "SEBI_REG_FOUND", severity: "REASSURING", findingKind: "presence", finding: `${reg.value} is registered to ${row.name}, matching the claimed name.`, params }, reg));
+        evidence.push(makeEvidence({ ...base, code: "SEBI_REG_FOUND", severity: "REASSURING", findingKind: "presence", finding: `${reg.value} is registered to ${registeredName}, matching the claimed name.`, params }, reg));
       } else if (cmp === "DISJOINT") {
         evidence.push(
           makeEvidence(
@@ -211,7 +236,7 @@ export async function checkSebiRegister(
               severity: "HARD",
               findingKind: "presence",
               claim: { text: "claimed adviser name", quote: claimed.value, quoteVerified: true, origin: claimed.origin, establishedBy: claimed.origin === "llm_extracted" ? "llm_only" : "deterministic_extractor" },
-              finding: `${reg.value} belongs to ${row.name}, not ${claimed.value}.`,
+              finding: `${reg.value} belongs to ${registeredName}, not ${claimed.value}.`,
               params,
             },
             claimed,
@@ -219,7 +244,7 @@ export async function checkSebiRegister(
         );
       } else {
         identityUnresolved = true;
-        evidence.push(makeEvidence({ ...base, code: "SEBI_NAME_UNVERIFIED", severity: "SOFT", informational: true, findingKind: "presence", finding: `${reg.value} is registered to ${row.name}, which only partly matches ${claimed.value}.`, params }, claimed));
+        evidence.push(makeEvidence({ ...base, code: "SEBI_NAME_UNVERIFIED", severity: "SOFT", informational: true, findingKind: "presence", finding: `${reg.value} is registered to ${registeredName}, which only partly matches ${claimed.value}.`, params }, claimed));
       }
     }
     out.push(result("sebi_register", REGISTRY_VERSION, reg, "MATCH", { valueSensitive: true, source, evidence, identityUnresolved }));

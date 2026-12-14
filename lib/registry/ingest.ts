@@ -10,7 +10,8 @@ import { canonicalHash, sourceEntry } from "../pipeline/checks/common";
 import { EXTRACTOR_VERSION } from "../pipeline/extract";
 import type { RegistryId } from "../pipeline/checks/registry";
 import { parseRbiAlertList } from "./rbi";
-import { parseSebiList, type SebiRegistryId } from "./sebi";
+import { parseSebiList, parseSebiXls, type SebiRegistryId } from "./sebi";
+import { isOle2 } from "./xls";
 
 export const INGEST_SCRIPT_VERSION = "ingest-registry-1.0.0";
 
@@ -22,7 +23,8 @@ export interface IngestInput {
   sourceUrl: string;
   /**
    * SEBI only: the date the publisher states for this list, typed by a person from the page.
-   * Never inferred. RBI's date is parsed from the page itself.
+   * Never inferred. RBI's date is parsed from the page itself; a SEBI .xls states it in its title
+   * row, and a typed date must then agree with the file.
    */
   statedAsOf?: string;
 }
@@ -94,8 +96,11 @@ export function planIngest(input: IngestInput): StageArgs {
       p_validation_report: { ...r.report, publisherAsOfSource: r.publisherAsOf ? "parsed_from_page" : "not_stated", rawSha256, hashBasis: h.hashBasis },
     };
   }
-  const r = parseSebiList(text, input.registry as SebiRegistryId);
-  const asOf = input.statedAsOf ?? null;
+  const r = isOle2(input.bytes) ? parseSebiXls(input.bytes, input.registry as SebiRegistryId) : parseSebiList(text, input.registry as SebiRegistryId);
+  if (r.publisherAsOf && input.statedAsOf && r.publisherAsOf !== input.statedAsOf) {
+    throw new IngestRefused(`--as-of ${input.statedAsOf} disagrees with the date in the file (${r.publisherAsOf})`);
+  }
+  const asOf = r.publisherAsOf ?? input.statedAsOf ?? null;
   const h = hashOf(r.ok, asOf, r.rows);
   return {
     ...base,
@@ -105,7 +110,7 @@ export function planIngest(input: IngestInput): StageArgs {
     p_rows: r.ok ? r.rows : null,
     p_format_check_passed: r.ok ? r.formatCheckPassed : false,
     p_extractor_version: EXTRACTOR_VERSION,
-    p_validation_report: { ...r.report, extractorVersion: EXTRACTOR_VERSION, publisherAsOfSource: input.statedAsOf ? "stated_by_operator" : "not_stated", rawSha256, hashBasis: h.hashBasis },
+    p_validation_report: { ...r.report, extractorVersion: EXTRACTOR_VERSION, publisherAsOfSource: r.publisherAsOf ? "parsed_from_file" : input.statedAsOf ? "stated_by_operator" : "not_stated", rawSha256, hashBasis: h.hashBasis },
   };
 }
 

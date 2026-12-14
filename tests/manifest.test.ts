@@ -23,6 +23,23 @@ function asRecord(value: unknown, label: string): Record<string, unknown> {
 
 const EXACT_SEMVER = /^\d+\.\d+\.\d+$/;
 
+// Named exceptions: packages whose maintained build ships only as a versioned tarball. The URL must carry
+// one exact x.y.z in both the directory and the file name, on the allowlisted https host, and the lockfile
+// must resolve that same URL with a sha512 integrity hash (checked below). Nothing floats.
+const PINNED_TARBALLS: Record<string, RegExp> = {
+  // SheetJS: the npm registry is stuck at 0.18.5; cdn.sheetjs.com is the authoritative source.
+  xlsx: /^https:\/\/cdn\.sheetjs\.com\/xlsx-(\d+\.\d+\.\d+)\/xlsx-\1\.tgz$/,
+};
+
+export function isExactPin(name: string, version: unknown): boolean {
+  if (typeof version !== "string") return false;
+  return EXACT_SEMVER.test(version) || (PINNED_TARBALLS[name]?.test(version) ?? false);
+}
+
+function readLock(): { packages: Record<string, { resolved?: string; integrity?: string; version?: string }> } {
+  return JSON.parse(readFileSync(new URL("../package-lock.json", import.meta.url), "utf8"));
+}
+
 const manifest = readManifest();
 const devEngines = asRecord(manifest.devEngines, "devEngines");
 const runtime = asRecord(devEngines.runtime, "devEngines.runtime") as DevEngine;
@@ -38,12 +55,35 @@ describe("package.json manifest invariants (D11)", () => {
       const deps = asRecord(manifest[field], field);
       const entries = Object.entries(deps);
       expect(entries.length).toBeGreaterThan(0);
-      const notExact = entries.filter(
-        ([, version]) => typeof version !== "string" || !EXACT_SEMVER.test(version),
-      );
+      const notExact = entries.filter(([name, version]) => !isExactPin(name, version));
       expect(notExact).toEqual([]);
     },
   );
+
+  it("a tarball pin is narrow: exact version, allowlisted host, same version twice", () => {
+    expect(isExactPin("xlsx", "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz")).toBe(true);
+    for (const bad of [
+      "https://cdn.sheetjs.com/xlsx-latest/xlsx-latest.tgz",
+      "http://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+      "https://evil.example/xlsx-0.20.3/xlsx-0.20.3.tgz",
+      "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.4.tgz",
+      "^0.20.3",
+    ]) expect(isExactPin("xlsx", bad), bad).toBe(false);
+    expect(isExactPin("other", "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz")).toBe(false);
+  });
+
+  it("every tarball pin is resolved in package-lock.json to the same URL with a sha512 integrity hash", () => {
+    const lock = readLock();
+    for (const field of ["dependencies", "devDependencies"]) {
+      for (const [name, version] of Object.entries(asRecord(manifest[field], field))) {
+        if (typeof version !== "string" || EXACT_SEMVER.test(version)) continue;
+        const entry = lock.packages[`node_modules/${name}`];
+        expect(entry?.resolved, name).toBe(version);
+        expect(entry?.integrity ?? "", name).toMatch(/^sha512-[A-Za-z0-9+/=]{80,}$/);
+        expect(version).toContain(`-${entry?.version}.tgz`);
+      }
+    }
+  });
 
   it("keeps engines.node equal to devEngines.runtime.version", () => {
     const engines = asRecord(manifest.engines, "engines");

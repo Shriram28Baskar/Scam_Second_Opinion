@@ -21,6 +21,7 @@ export const MANIFEST_FILES = [
   "data/registries/brand_domains.json",
   "data/registries/url_shorteners.json",
   "data/registries/name_normalisation.json",
+  "data/registries/sebi_exceptions.json",
 ];
 
 export function buildManifest() {

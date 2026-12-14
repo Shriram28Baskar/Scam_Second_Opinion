@@ -121,6 +121,23 @@ describe("registry checks", () => {
     expect(r.evidence[0].code).toBe("SEBI_NAME_MISMATCH");
     expect(r.source?.validation.failures).toContain("EXTRACTOR_VERSION_MISMATCH");
   });
+  it("a broker listed under several names (' | '): any one name matches; a stranger's name is still a mismatch", async () => {
+    const store = memoryRegistry({ sebi: [{ regNo: "INZ000157633", name: "ISS ENTERPRISE LIMITED | DAILY GONG FINANCIAL SERVICES LIMITED", category: "BROKER" }] });
+    const reg = [inp({ kind: "sebi_reg_no", value: "INZ000157633" })];
+    const check = async (claimed: string) => (await checkSebiRegister(reg, [inp({ kind: "org_name", value: claimed })], store, at))[0].evidence[0];
+    const second = await check("Daily Gong Financial Services Ltd");
+    expect(second.code).toBe("SEBI_REG_FOUND");
+    expect(second.params?.registeredName).toBe("DAILY GONG FINANCIAL SERVICES LIMITED");
+    expect((await check("ISS Enterprise Ltd")).code).toBe("SEBI_REG_FOUND");
+    // A token shared with only one alternative is PARTIAL, never EXACT across names.
+    expect((await check("Daily Gong Enterprise")).code).toBe("SEBI_NAME_UNVERIFIED");
+    const stranger = await check("Golden Bull Tips");
+    expect(stranger.code).toBe("SEBI_NAME_MISMATCH");
+    expect(stranger.finding).toContain("ISS ENTERPRISE LIMITED / DAILY GONG FINANCIAL SERVICES LIMITED");
+    expect(stranger.finding).not.toContain("|");
+    const [unclaimed] = await checkSebiRegister(reg, [], store, at);
+    expect(unclaimed.evidence[0].params?.registeredName).toBe("ISS ENTERPRISE LIMITED / DAILY GONG FINANCIAL SERVICES LIMITED");
+  });
   it("snapshot dates appear in the finding (never constructed)", async () => {
     const [r] = await checkSebiRegister([inp({ kind: "sebi_reg_no", value: "INH999999999" })], [], memoryRegistry(), at);
     expect(r.evidence[0].finding).toContain("2026-11-25");

@@ -180,7 +180,9 @@ Rotate in the provider's console first, then update `.env.local` / Vercel env an
   throughput: when they run out, tactic analysis fails, coverage becomes incomplete and a message the rules can't
   prove is reported as at least CAN'T VERIFY, never as NO SIGNS FOUND.
 - **Sources not yet verified** by a person, so SEBI, RBI, Safe Browsing and look-alike evidence is capped (C8) and a
-  message with a link can't reach NO SIGNS FOUND. The SEBI snapshot needs the owner's downloaded lists.
+  message with a link can't reach NO SIGNS FOUND. The registers are loaded (2026-12-14: SEBI IA, RA and PMS lists;
+  RBI's alert list as of 2025-11-19); the SEBI broker list isn't yet, because 25 broker numbers carry different
+  names on different exchanges.
 - **Eval incomplete** (190/392) and benign labels unreviewed; no false-alarm rate yet.
 - **Hindi and Tamil text is machine-drafted** and needs a native speaker's review.
 - **Not built:** case-thread escalation (§6.6), community indicators (§6.3a.9), the guardian dashboard; callback

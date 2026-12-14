@@ -1,0 +1,30 @@
+{
+  "note": "Reviewed exceptions to the SEBI format gate (spec §6.3a.3 step 3). Owner decision 2026-12-14: rows of SEBI's own exports that can't pass the §6.2 pattern are SKIPPED (never stored, counted in the validation report) only when listed here; anything else that fails the pattern still sends the whole snapshot to pending_review FORMAT_CHECK_FAILED. Pinned in data/manifest.json: an edited file without a new manifest makes every SEBI parse fail. Values read from the 2026-12-14 exports (IntmExportAction.do?intmId=13,14,30,33).",
+  "skip_patterns": {
+    "sebi_broker": [
+      {
+        "pattern": "^INB\\d{9}$",
+        "reason": "OLD_STYLE_BROKER_NUMBER",
+        "why": "Pre-INZ stock-broker registrations (1,265 rows on 2026-12-14). The §6.2 extractor only reads IN[AHZP] numbers from messages, so these rows could never be looked up."
+      }
+    ]
+  },
+  "skip_rows": {
+    "sebi_ia": [
+      {
+        "reg_no": "INAIFSC10001",
+        "name": "Aavishkaar Investment Advisers IFSC Private Limited",
+        "reason": "IFSC_NUMBERING",
+        "why": "GIFT City (IFSC) adviser with a different numbering scheme; not an IN[A]+9-digit number."
+      }
+    ],
+    "sebi_pms": [
+      {
+        "reg_no": "",
+        "name": "Finwizard Technology Private Limited",
+        "reason": "BLANK_REGISTRATION_NUMBER",
+        "why": "Listed by SEBI with no registration number (validity from May 27, 2026). Nothing to look up."
+      }
+    ]
+  }
+}
