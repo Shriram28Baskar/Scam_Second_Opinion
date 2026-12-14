@@ -24,7 +24,7 @@ import { APK_FILENAME } from "../pipeline/extract";
 import { inputRef } from "../pipeline/checks/common";
 import { extractEntities } from "../pipeline/extract";
 import { detectLanguage } from "../pipeline/normalize";
-import { buildReport, type Report } from "../pipeline/respond";
+import { buildReport, emergencyKey, type Report } from "../pipeline/respond";
 import type { AnalysisResult, Language } from "../pipeline/types";
 import { sealCheckToken } from "../security/checkToken";
 import { redact } from "../security/redact";
@@ -146,10 +146,15 @@ async function loadSession(d: CoreDeps, key: string): Promise<ChatSession | null
   }
 }
 
-/** Scammer details worth prefilling in a complaint: phone numbers, UPI ids and links (never secrets). */
+/**
+ * Scammer details worth prefilling in a complaint: bank account (masked by the extractor) and IFSC,
+ * phone numbers, UPI ids and links (never secrets). Bank details first: they identify the payee.
+ */
 function scammerDetails(text: string): string[] {
-  const values = extractEntities(text.slice(0, 4000)).inputs.filter((i) => i.kind === "phone" || i.kind === "upi" || i.kind === "url").map((i) => redact(i.value).slice(0, 200));
-  return [...new Set(values)].slice(0, 5);
+  const e = extractEntities(text.slice(0, 4000));
+  const bank = [...e.bank.accounts.map((a) => `A/C ${a}`), ...e.bank.ifsc.map((c) => `IFSC ${c}`)];
+  const values = e.inputs.filter((i) => i.kind === "phone" || i.kind === "upi" || i.kind === "url").map((i) => redact(i.value).slice(0, 200));
+  return [...new Set([...bank, ...values])].slice(0, 5);
 }
 
 export async function handleIncoming(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
@@ -458,7 +463,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
   function todoText(): string {
     const s: AlertSeed | undefined = session?.seed;
     if (!s) return session?.more ?? t(lang, "chat.nothingMore");
-    const steps = t(lang, s.emergency ? "todo.emergency" : `todo.${s.verdict}`);
+    const steps = t(lang, s.emergency ? emergencyKey(s.emergencyKind, "todo.emergency") : `todo.${s.verdict}`);
     return [steps, "", session?.more ?? ""].join("\n").trim().slice(0, 3800);
   }
 
@@ -509,7 +514,7 @@ async function handle(msg: Incoming, d: CoreDeps): Promise<Outgoing[]> {
     const view = await gs.circleOf(who);
     const dec = gs.decision(view, { kind: "manual", verdict: s.verdict, emergency: s.emergency });
     if (!view || dec.action !== "alert") return gs.startInvite(who);
-    const report = buildReport({ verdict: s.verdict, emergency: s.emergency, evidence: s.evidence, coverage: { complete: s.incomplete.length === 0, incomplete: s.incomplete.map((checkId) => ({ checkId })) }, contradictions: s.contradictions.map((kind) => ({ kind })), language: s.language } as unknown as AnalysisResult, lang);
+    const report = buildReport({ verdict: s.verdict, emergency: s.emergency, emergencyKind: s.emergencyKind, evidence: s.evidence, coverage: { complete: s.incomplete.length === 0, incomplete: s.incomplete.map((checkId) => ({ checkId })) }, contradictions: s.contradictions.map((kind) => ({ kind })), language: s.language } as unknown as AnalysisResult, lang);
     const told = report.emergency || report.action || report.title;
     later("alert", async () => {
       const reached = await gs.raise(view, dec, { seed: { ...s, inputKind: "manual" } }, told, receivedAt);

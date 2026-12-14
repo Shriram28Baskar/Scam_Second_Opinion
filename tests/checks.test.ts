@@ -48,6 +48,17 @@ describe("rule checks", () => {
     expect(good.status).toBe("NO_MATCH");
     expect(good.evidence).toEqual([]);
   });
+  it("@valid UPI rule: the .<category> suffix before @valid<bank> is mandatory (rule_basis upi_valid_rule)", () => {
+    const claims = establishClaims("Invest in our stock tips");
+    for (const value of ["tips@validhdfc", "abc.@validhdfc", "abc.b@validicici", "abc.123@validhdfc"]) {
+      const [r] = checkUpiValidRule([inp({ kind: "upi", value })], claims, at);
+      expect(r.evidence[0]?.code, value).toBe("INVEST_PAY_NON_VALID_UPI");
+    }
+    for (const value of ["abc.brk@validhdfc", "xyz.mf@validicici", "a.b.ia@validsbi"]) {
+      const [r] = checkUpiValidRule([inp({ kind: "upi", value })], claims, at);
+      expect(r.status, value).toBe("NO_MATCH");
+    }
+  });
   it("fake_gov_domain applies only with a government claim and spares .gov.in and curated official domains", () => {
     const gov = establishClaims("Income Tax refund pending");
     expect(checkFakeGovDomain([inp({ value: "https://incometax-refund.top/" })], gov, at)[0].evidence[0].code).toBe("FAKE_GOV_DOMAIN");
@@ -141,5 +152,19 @@ describe("network checks", () => {
     const [hit] = await checkSafeBrowsing([inp()], "secret-key", fakeFetch({ sbHits: ["https://example.test/"] }), at);
     expect(hit.evidence[0].code).toBe("SAFE_BROWSING_HIT");
     expect(JSON.stringify(hit)).not.toContain("secret-key");
+  });
+  it("Safe Browsing sends the key in the x-goog-api-key header, never in the request URL (kept out of URL logs)", async () => {
+    const seen: { url: string; key: string | null }[] = [];
+    const inner = fakeFetch({ sbHits: ["https://example.test/"] });
+    const spy = (async (url: string, init?: RequestInit) => {
+      seen.push({ url, key: new Headers(init?.headers).get("x-goog-api-key") });
+      return inner(url, init);
+    }) as typeof inner;
+    const [hit] = await checkSafeBrowsing([inp()], "secret-key", spy, at);
+    expect(hit.evidence[0].code).toBe("SAFE_BROWSING_HIT");
+    expect(seen).toHaveLength(1);
+    expect(seen[0].url).not.toContain("secret-key");
+    expect(seen[0].url).not.toContain("key=");
+    expect(seen[0].key).toBe("secret-key");
   });
 });

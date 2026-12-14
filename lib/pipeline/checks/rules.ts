@@ -11,7 +11,7 @@ import { flatten, sentenceRule } from "../keywords";
 import type { CheckResult, InputValue } from "../types";
 import { curatedHashOk, makeEvidence, messageInput, result, ruleSource } from "./common";
 
-export const RULES_VERSION = "rules-1.1.0"; // 1.1.0: APK filenames in any script and with () or [] (review finding 2)
+export const RULES_VERSION = "rules-1.2.0"; // 1.1.0: APK filenames in any script and with () or [] (review finding 2); 1.2.0: @valid UPI needs the .<category> suffix
 
 const OTP_HASH_OK = curatedHashOk("data/keywords/otp_request.json", otpFile);
 const REMOTE_HASH_OK = curatedHashOk("data/keywords/remote_access.json", remoteFile);
@@ -179,8 +179,10 @@ export function checkUpiValidRule(upis: InputValue[], claims: Claims, checkedAt:
   const org = [claims.government, claims.organisation].find((c) => c.establishedBy === "deterministic_extractor") ??
     [claims.government, claims.organisation].find(isEstablished);
   return upis.map((u) => {
-    const psp = u.value.split("@")[1] ?? "";
-    const isValidHandle = /^valid[a-z]+$/.test(psp);
+    const [local = "", psp = ""] = u.value.split("@");
+    // rule_basis upi_valid_rule: <name>.<category>@valid<bank>, and the category suffix is mandatory. The
+    // category list itself is not enumerated in our basis (brk, mf are examples), so any 2+ letter suffix passes.
+    const isValidHandle = /^valid[a-z]+$/.test(psp) && /^[a-z0-9][a-z0-9._-]*\.[a-z]{2,}$/.test(local);
     if (isEstablished(invest) && !isValidHandle) {
       return result("upi_valid_rule", RULES_VERSION, u, "MATCH", {
         valueSensitive: true,

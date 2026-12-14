@@ -10,8 +10,8 @@
 // [See details] don't need the original message.
 
 import { t } from "../i18n";
-import { buildReport } from "../pipeline/respond";
-import type { AnalysisResult, Evidence, Language, Verdict } from "../pipeline/types";
+import { buildReport, emergencyKey } from "../pipeline/respond";
+import type { AnalysisResult, EmergencyKind, Evidence, Language, Verdict } from "../pipeline/types";
 import { redact, redactEvidence } from "../security/redact";
 import type { AlertLevel } from "./store";
 
@@ -21,6 +21,8 @@ export type InputKind = "text" | "image" | "audio" | "paid" | "manual";
 export interface AlertSeed {
   verdict: Verdict;
   emergency: boolean;
+  /** Chooses the emergency wording only; absent on seeds stored before it existed. */
+  emergencyKind?: EmergencyKind;
   language: Language;
   inputKind: InputKind;
   checkedAt: number;
@@ -39,6 +41,7 @@ export interface AlertContent {
   level: AlertLevel;
   verdict: Verdict | null;
   emergency: boolean;
+  emergencyKind?: EmergencyKind;
   paid: boolean;
   elderName: string | null;
   elderLang: Language;
@@ -63,6 +66,7 @@ export function seedFromResult(r: AnalysisResult, inputKind: InputKind, checkedA
   return {
     verdict: r.verdict,
     emergency: r.emergency,
+    emergencyKind: r.emergencyKind,
     language: r.language,
     inputKind,
     checkedAt,
@@ -78,6 +82,7 @@ function reportFor(seed: AlertSeed, lang: Language) {
   const r = {
     verdict: seed.verdict,
     emergency: seed.emergency,
+    emergencyKind: seed.emergencyKind,
     evidence: seed.evidence,
     coverage: { complete: seed.incomplete.length === 0, incomplete: seed.incomplete.map((checkId) => ({ checkId })) },
     contradictions: seed.contradictions.map((kind) => ({ kind })),
@@ -99,6 +104,7 @@ export function contentFromSeed(seed: AlertSeed, level: AlertLevel, guardianLang
     level,
     verdict: seed.verdict,
     emergency: seed.emergency,
+    emergencyKind: seed.emergencyKind,
     paid: false,
     elderName,
     elderLang,
@@ -132,6 +138,7 @@ export function asContent(raw: Record<string, unknown>): AlertContent | null {
     level: (["URGENT", "HIGH", "INFO"].includes(raw.level as string) ? raw.level : "HIGH") as AlertLevel,
     verdict: (["SCAM", "LIKELY_SCAM", "CANT_VERIFY", "NO_SIGNS_FOUND"].includes(raw.verdict as string) ? raw.verdict : null) as Verdict | null,
     emergency: raw.emergency === true,
+    emergencyKind: (["video_call", "remote_access", "official_secrecy", "secrecy"].includes(raw.emergencyKind as string) ? (raw.emergencyKind as EmergencyKind) : undefined),
     paid: raw.paid === true,
     elderName: typeof raw.elderName === "string" ? raw.elderName : null,
     elderLang: (["en", "hi", "ta"].includes(raw.elderLang as string) ? raw.elderLang : "en") as Language,
@@ -161,6 +168,7 @@ function asSeed(raw: unknown): AlertSeed | undefined {
   return {
     verdict: s.verdict as Verdict,
     emergency: s.emergency === true,
+    emergencyKind: (["video_call", "remote_access", "official_secrecy", "secrecy"].includes(s.emergencyKind as string) ? (s.emergencyKind as EmergencyKind) : undefined),
     language: (["en", "hi", "ta"].includes(s.language as string) ? s.language : "en") as Language,
     inputKind: (["text", "image", "audio", "paid", "manual"].includes(s.inputKind as string) ? s.inputKind : "text") as InputKind,
     checkedAt: s.checkedAt,
@@ -238,6 +246,6 @@ const flat = (s: string, n: number) => {
 export function templateParams(c: AlertContent, callbackPhone: string | null): string[] {
   const L = c.lang;
   const verdict = c.paid ? t(L, "guardian.verdict.PAID") : c.verdict ? t(L, `guardian.verdict.${c.verdict}`) : "";
-  const reason = c.paid ? t(L, "guardian.paidReason") : c.emergency ? t(L, "guardian.emergencyReason") : (c.proof[0] ?? c.warning[0] ?? c.couldnt[0] ?? t(L, "guardian.seeDetails"));
+  const reason = c.paid ? t(L, "guardian.paidReason") : c.emergency ? t(L, emergencyKey(c.emergencyKind, "guardian.emergencyReason")) : (c.proof[0] ?? c.warning[0] ?? c.couldnt[0] ?? t(L, "guardian.seeDetails"));
   return [flat(elderLabel(c), 40), flat(verdict, 60), flat(reason, 200), timeLabel(c.checkedAt), callbackPhone ?? flat(t(L, "guardian.phoneNotShared"), 40)];
 }

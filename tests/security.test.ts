@@ -62,6 +62,12 @@ describe("redaction (§10)", () => {
     expect(out).not.toContain("123456789012");
     expect(out).toContain("Order 5551234");
   });
+  it("redacts account numbers after 'acc no' and 'a/c' spellings too (§6.2: always redact)", () => {
+    for (const text of ["acc no 123456789012", "Acc. No.: 123456789012", "a/c 123456789012", "bank account number 123456789012"]) {
+      expect(redact(text), text).not.toContain("123456789012");
+      expect(redact(text), text).toContain("9012");
+    }
+  });
 });
 
 describe("abuse limits (security review 2026-11-28)", () => {

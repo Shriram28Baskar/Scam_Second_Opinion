@@ -64,9 +64,53 @@ describe("UPI, SEBI and amounts", () => {
     expect(u.confirmation).toBe("PENDING");
   });
 
+  it("§6.2 bank details: IFSC codes, and account numbers near account words, masked at extraction", () => {
+    const e = extractEntities(normalizeText("Transfer to A/c no 123456789012, IFSC hdfc0001234. Acc No: 5012 not this. बैंक खाता 98765432109 IFSC SBIN0001234"));
+    expect(e.bank.ifsc).toEqual(["HDFC0001234", "SBIN0001234"]);
+    expect(e.bank.accounts).toEqual(["********9012", "*******2109"]);
+    expect(JSON.stringify(e)).not.toContain("123456789012");
+    expect(JSON.stringify(e)).not.toContain("98765432109");
+  });
+
+  it("§6.2 bank details: a bare phone number or a code-like word is not an account or IFSC", () => {
+    const e = extractEntities("Call 9876543210 or ref ABCD1234567 and HDFC00012345 today");
+    expect(e.bank).toEqual({ ifsc: [], accounts: [] });
+  });
+
   it("detects .apk links and filenames", () => {
     expect(extractEntities("download https://x.test/app/trade.apk").apkMentioned).toBe(true);
     expect(extractEntities("install VIPTrader.apk").apkMentioned).toBe(true);
+  });
+});
+
+describe("G8: SEBI numbers spelled out in hi/ta voice transcripts (stt only)", () => {
+  const sebi = (text: string, origin: "stt" | "message_text" = "stt") =>
+    extractEntities(normalizeText(text), origin).inputs.filter((i) => i.kind === "sebi_reg_no");
+
+  it("reads the transcripts Saaras actually produced (2026-12-02, V11) as INH000012345, still PENDING with origin stt", () => {
+    for (const text of ["मेरा रजिस्ट्रेशन नंबर आई एन एच 000012345 है", "என் பதிவு எண் ஐஎன்ஹெச் 000012345"]) {
+      const [v, ...rest] = sebi(text);
+      expect(rest, text).toEqual([]);
+      expect(v.value, text).toBe("INH000012345");
+      expect(v.origin).toBe("stt");
+      expect(v.confirmation).toBe("PENDING");
+      expect(text.slice(v.sourceSpan!.start, v.sourceSpan!.end)).toMatch(/000012345$/);
+    }
+  });
+
+  it("covers the other categories and separators; digits may be grouped", () => {
+    expect(sebi("आई-एन-ए 000 001 234").map((v) => v.value)).toEqual(["INA000001234"]);
+    expect(sebi("आई एन ज़ेड 000196637").map((v) => v.value)).toEqual(["INZ000196637"]);
+    expect(sebi("आई एन पी 000001111").map((v) => v.value)).toEqual(["INP000001111"]);
+    expect(sebi("ஐ என் ஏ 000001234").map((v) => v.value)).toEqual(["INA000001234"]);
+    expect(sebi("ஐஎன்பி 000001111").map((v) => v.value)).toEqual(["INP000001111"]);
+  });
+
+  it("is narrow: not on typed text, not with 8 or 10 digits, and a Latin number is not counted twice", () => {
+    expect(sebi("आई एन एच 000012345", "message_text")).toEqual([]);
+    expect(sebi("आई एन एच 00001234")).toEqual([]);
+    expect(sebi("आई एन एच 0000123456")).toEqual([]);
+    expect(sebi("INH000012345").map((v) => v.value)).toEqual(["INH000012345"]);
   });
 });
 

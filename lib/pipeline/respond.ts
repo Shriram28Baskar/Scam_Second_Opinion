@@ -6,8 +6,16 @@
 
 import { t } from "../i18n";
 import { redact } from "../security/redact";
-import type { AnalysisResult, Evidence, Language, Verdict } from "./types";
+import type { AnalysisResult, EmergencyKind, Evidence, Language, Verdict } from "./types";
 import { SEVERITY_RANK } from "./provenance";
+
+/**
+ * The i18n key for an emergency line by trigger ("emergency", "todo.emergency", "guardian.emergencyReason").
+ * No kind (a session or alert stored before kinds existed) keeps the original digital-arrest wording.
+ */
+export function emergencyKey(kind: EmergencyKind | undefined, base = "emergency"): string {
+  return !kind || kind === "video_call" ? base : `${base}.${kind}`;
+}
 
 export interface ReportLine {
   code: string;
@@ -97,7 +105,7 @@ export function buildReport(r: AnalysisResult, lang: Language = r.language): Rep
     body: t(lang, `verdict.${r.verdict}.body`),
     reasons,
     action: r.verdict === "NO_SIGNS_FOUND" ? "" : chooseAction(r.evidence, lang),
-    emergency: r.emergency ? t(lang, "emergency") : undefined,
+    emergency: r.emergency ? t(lang, emergencyKey(r.emergencyKind)) : undefined,
     proof,
     warningSigns,
     couldntCheck: couldntCheckKeys.map((k) => t(lang, k)),

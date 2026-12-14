@@ -154,9 +154,10 @@ export async function checkSafeBrowsing(
   if (!apiKey) return fail("NOT_CONFIGURED", "KEY_UNAVAILABLE");
   let body: z.infer<typeof SbSchema>;
   try {
-    const res = await fetchImpl(`${SB_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {
+    // The key goes in the x-goog-api-key header (Google API keys docs), not ?key=, so it never lands in URL logs.
+    const res = await fetchImpl(SB_ENDPOINT, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body: JSON.stringify({
         client: { clientId: "scam-second-opinion", clientVersion: NETWORK_VERSION },
         threatInfo: {

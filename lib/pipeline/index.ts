@@ -2,11 +2,11 @@
 // The bot, the web checker and the eval all call this one function.
 // All I/O is injected through `deps`, so tests and eval run offline.
 
-import { establishClaims, withLlmClaim, type Claims } from "./claims";
+import { establishClaims, isEstablished, withLlmClaim, type Claims } from "./claims";
 import { EXTRACTOR_VERSION, extractEntities } from "./extract";
 import { detectLanguage, normalizeText } from "./normalize";
 import { capAll, computeCoverage, findContradictions, markRequired, missingEvidence } from "./provenance";
-import { fuse, FUSION_VERSION, type FusionOutput } from "./fuse";
+import { emergencyKindOf, fuse, FUSION_VERSION, type FusionOutput } from "./fuse";
 import { analyzeTactics, TACTICS_VERSION } from "./tactics";
 import { PROMPT_VERSION } from "./prompts";
 import { inputRef, result } from "./checks/common";
@@ -225,6 +225,9 @@ export async function analyze(req: AnalyzeInput, deps: AnalyzeDeps): Promise<Ana
     floor0: det.floor,
     modelAdjusted: full.modelAdjusted,
     emergency: full.emergency,
+    emergencyKind: full.emergency
+      ? (emergencyKindOf(tactic.tactics, full.checks.flatMap((c) => c.evidence), isEstablished(claims.government)) ?? "secrecy")
+      : undefined,
     checks: full.checks,
     evidence: full.checks.flatMap((c) => c.evidence),
     tactics: tactic.tactics,

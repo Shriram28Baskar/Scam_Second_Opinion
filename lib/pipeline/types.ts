@@ -273,6 +273,12 @@ export interface VersionManifest {
   evidenceSchemaVersion: string;
 }
 
+/**
+ * What made a case an emergency, used only to choose the wording (§6.5: any of SECRECY_ISOLATION,
+ * VIDEO_CALL_CUSTODY or REMOTE_ACCESS_REQUEST makes emergency=true; the flag itself never depends on this).
+ */
+export type EmergencyKind = "video_call" | "remote_access" | "official_secrecy" | "secrecy";
+
 export interface AnalysisResult {
   verdict: Verdict;
   riskScore: number;
@@ -280,6 +286,8 @@ export interface AnalysisResult {
   floor0: Floor;
   modelAdjusted: Verdict;
   emergency: boolean;
+  /** Set exactly when emergency is true. */
+  emergencyKind?: EmergencyKind;
   checks: CheckResult[];
   evidence: Evidence[];
   tactics: Tactic[];

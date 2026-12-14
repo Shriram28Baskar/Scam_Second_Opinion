@@ -3,7 +3,7 @@
 // Weights and bounds are existing, uncalibrated values (U12); tune on the
 // eval `tune` partition only and bump FUSION_VERSION when they change.
 
-import type { Contradiction, Coverage, Evidence, Floor, LlmSummary, Tactic, Verdict } from "./types";
+import type { Contradiction, Coverage, EmergencyKind, Evidence, Floor, LlmSummary, Tactic, Verdict } from "./types";
 import { maxVerdict } from "./types";
 
 export const FUSION_VERSION = "fusion-1.0.0";
@@ -15,6 +15,23 @@ const REASSURE_WEIGHT = 15;
 const LLM_RISK_FACTOR = 0.4;
 
 export const EMERGENCY_TACTICS = new Set(["SECRECY_ISOLATION", "VIDEO_CALL_CUSTODY", "REMOTE_ACCESS_REQUEST"]);
+
+/**
+ * Which emergency wording fits (most specific first). Only the copy depends on this: a digital-arrest
+ * line ("never arrest anyone on a video call") on a KYC message asking for secrecy would be wrong.
+ * officialClaim = a deterministic government/law-enforcement claim (data/keywords/claimed_authority.json).
+ */
+export function emergencyKindOf(
+  tactics: { code: string }[],
+  evidence: { code: string }[],
+  officialClaim: boolean,
+): EmergencyKind | undefined {
+  const has = (code: string) => tactics.some((t) => t.code === code);
+  if (has("VIDEO_CALL_CUSTODY")) return "video_call";
+  if (has("REMOTE_ACCESS_REQUEST") || evidence.some((e) => e.code === "REMOTE_ACCESS_REQUEST")) return "remote_access";
+  if (has("SECRECY_ISOLATION")) return officialClaim ? "official_secrecy" : "secrecy";
+  return undefined;
+}
 
 export interface FusionInput {
   evidence: Evidence[];

@@ -36,7 +36,13 @@ export function verhoeffValid(digits: string): boolean {
   return c === 0;
 }
 
-const mask = (s: string) => (s.length <= 4 ? "****" : `${"*".repeat(Math.max(4, s.length - 4))}${s.slice(-4)}`);
+/**
+ * A bank account number (9–18 digits, §6.2) within 20 non-digit characters after an account word
+ * (a/c, acc, acct, account, खाता, கணக்கு). Shared by redact() and the §6.2 extractor so both agree.
+ */
+export const ACCOUNT_NEAR_KEYWORD = /((?:a\/c|\bacc(?:oun)?t?\b|खाता|கணக்கு)[^0-9\n]{0,20})(\d{9,18})(?!\d)/giu;
+
+export const mask = (s: string) => (s.length <= 4 ? "****" : `${"*".repeat(Math.max(4, s.length - 4))}${s.slice(-4)}`);
 
 export function redact(text: string): string {
   return (
@@ -55,7 +61,7 @@ export function redact(text: string): string {
       // PAN: 5 letters, 4 digits, 1 letter.
       .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, "[PAN]")
       // Account numbers near account keywords.
-      .replace(/((?:a\/c|acct|account|खाता|கணக்கு)[^0-9\n]{0,20})(\d{9,18})(?!\d)/gi, (_m, pre: string, n: string) => `${pre}[A/C ${mask(n)}]`)
+      .replace(ACCOUNT_NEAR_KEYWORD, (_m, pre: string, n: string) => `${pre}[A/C ${mask(n)}]`)
   );
 }
 

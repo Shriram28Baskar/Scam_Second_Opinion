@@ -483,6 +483,18 @@ describe("policies through the real handlers", () => {
     expect(t).toMatch(/^What to do now:/);
     expect(t).toContain("Warning signs:");
   });
+  it("[What should I do?] after a secrecy-only (not digital-arrest) emergency gives secrecy steps, not 'hang up the video call'", async () => {
+    const w = world();
+    await onboard(w);
+    await w.waFrom(AMMA, { type: "text", text: { body: "आपका KYC बंद हो गया है। परिवार में किसी को मत बताइए। अभी sbi-kyc.top पर अपडेट करें।" } });
+    const verdict = w.text(w.lastTo(AMMA)); // the verdict follows the message's language (hi)
+    expect(verdict).toContain("वे आपसे यह बात छिपाने को कह रहे हैं");
+    expect(verdict).not.toContain("वीडियो कॉल");
+    await w.waFrom(AMMA, tap(BUTTON_IDS.todo));
+    const t = w.text(w.lastTo(AMMA)); // replies in Amma's saved language (en)
+    expect(t).toContain("Stop replying");
+    expect(t).not.toMatch(/video call/i);
+  });
   it("elder buttons fit WhatsApp's limits (≤ 3, titles ≤ 20) in en/hi/ta", async () => {
     for (const lang of ["en", "hi", "ta"]) {
       const w = world();
@@ -572,6 +584,20 @@ describe("§13 beat 5 / §7.5: I already paid", () => {
     expect(summary).toContain("sbikyc.help@ybl");
     expect(summary).not.toContain("4321");
     expect(summary).toContain("acknowledgement number");
+  });
+
+  it("the complaint prefill carries the payee's bank account (masked) and IFSC from the checked message (§6.2)", async () => {
+    const w = world();
+    await onboard(w, "ONLY_EMERGENCY", true);
+    await w.waFrom(AMMA, { type: "text", text: { body: "KYC fee: deposit to A/c no 123456789012, IFSC HDFC0001234 today" } });
+    await w.waFrom(AMMA, tap(BUTTON_IDS.paid));
+    for (let i = 0; i < 4; i++) await w.waFrom(AMMA, tap(BUTTON_IDS.paidSkip));
+    const end = w.toWa(AMMA).length;
+    await w.waFrom(AMMA, tap(BUTTON_IDS.paidSkip)); // payee: prefilled
+    const summary = w.toWa(AMMA).slice(end).map(w.text).join("\n");
+    expect(summary).toContain("********9012");
+    expect(summary).toContain("HDFC0001234");
+    expect(summary).not.toContain("123456789012");
   });
 });
 

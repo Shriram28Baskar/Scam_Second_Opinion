@@ -1,7 +1,7 @@
 // Day 5 pure parts: policy matrix (§7.1/§7.2/§13 beat 4), alert content rules (§7.2, §6.3a.11),
 // golden-hour answers (§7.5), address crypto and invite codes (plan B2). Synthetic data only.
 import { describe, expect, it } from "vitest";
-import { contentFromSeed, renderAlert, seedFromResult, templateParams } from "../lib/guardian/alert";
+import { asContent, contentFromSeed, renderAlert, seedFromResult, templateParams } from "../lib/guardian/alert";
 import { canonicalInviteCode, hashInviteCode, INVITE_CODE_RE, newInviteCode, normalisePhone, openAddress, openPhone, sealAddress, sealPhone } from "../lib/guardian/crypto";
 import { acceptAnswer, looksLikeSecret, paidSummary, parseAmount } from "../lib/guardian/paid";
 import { decide, type PolicyState } from "../lib/guardian/policy";
@@ -111,6 +111,19 @@ describe("alert content (§7.2, §6.3a.11)", () => {
     expect(p[3]).toBe("14:02 IST");
     expect(p[4]).toBe("+919876500000");
     expect(templateParams(c, null)[4]).toBe("not shared");
+  });
+  it("the emergency reason follows its trigger and survives storage; a stored alert without a kind keeps the old wording", async () => {
+    const text = "Your KYC is blocked. Do not tell anyone in your family about this message.";
+    const r = await analyze({ text }, deps({ providers: [new FakeProvider({ tactics: [{ code: "SECRECY_ISOLATION", quote: "Do not tell anyone in your family" }], scam_type: "kyc_block", risk: 80 })] }));
+    expect(r.emergencyKind).toBe("secrecy");
+    const c = contentFromSeed(seedFromResult(r, "text", 0, text, false), "URGENT", "en", "Amma", "en", "x");
+    expect(templateParams(c, null)[2]).toBe("Someone is telling them to keep this secret from family.");
+    const stored = asContent(JSON.parse(JSON.stringify(c)) as Record<string, unknown>);
+    expect(stored?.emergencyKind).toBe("secrecy");
+    expect(stored?.seed?.emergencyKind).toBe("secrecy");
+    const legacy = asContent({ ...JSON.parse(JSON.stringify(c)), emergencyKind: undefined } as Record<string, unknown>);
+    expect(templateParams(legacy!, null)[2]).toContain("on a call");
+    expect(asContent({ ...JSON.parse(JSON.stringify(c)), emergencyKind: "bogus" } as Record<string, unknown>)?.emergencyKind).toBeUndefined();
   });
 });
 

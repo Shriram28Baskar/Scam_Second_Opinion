@@ -3,6 +3,7 @@
 // All spans are offsets into the normalised text.
 
 import { domainToASCII } from "node:url";
+import { ACCOUNT_NEAR_KEYWORD, mask } from "../security/redact";
 import { isValidHostname } from "./domain";
 import type { ClaimOrigin, InputValue } from "./types";
 
@@ -13,7 +14,7 @@ import type { ClaimOrigin, InputValue } from "./types";
  */
 export const APK_FILENAME = /[\p{L}\p{M}\p{N}_\-()[\]]+\.apk(?![\p{L}\p{M}\p{N}_])/iu;
 
-export const EXTRACTOR_VERSION = "extract-1.0.0";
+export const EXTRACTOR_VERSION = "extract-1.1.0"; // 1.1.0: §6.2 IFSC + masked bank accounts; G8 spoken hi/ta SEBI numbers (stt only)
 
 const TRACKING_PARAMS = /^(utm_[a-z]+|fbclid|gclid|igshid|mc_eid|mc_cid|ref_src)$/i;
 
@@ -35,6 +36,11 @@ export interface Extraction {
   amounts: ExtractedAmount[];
   /** True when any URL path or filename ends in .apk. */
   apkMentioned: boolean;
+  /**
+   * §6.2 bank details. IFSC codes are public branch codes. Account numbers are masked HERE (last 4
+   * digits only), so a raw account number never reaches checks, sessions, records or replies.
+   */
+  bank: { ifsc: string[]; accounts: string[] };
   extractorVersion: string;
 }
 
@@ -152,6 +158,34 @@ function extractSebi(text: string, origin: ClaimOrigin, out: InputValue[]): void
   }
 }
 
+/**
+ * G8: a SEBI number spoken in Hindi or Tamil. Saaras spells the letters out in the native script
+ * (measured 2026-12-02: "आई एन एच 000012345", "ஐஎன்ஹெச் 000012345"), so SEBI_REG never sees "INH".
+ * Narrow on purpose: only on speech-to-text transcripts, only I-N + A/H/Z/P letter names, then exactly
+ * 9 digits. The value keeps origin "stt" (PENDING), so C3 caps it and the confirm question still applies.
+ * Letter names (NFKC form, so ज़ is ज + nukta): A ए/ஏ/எ, H एच/ஹெச்/எச், Z ज़ेड/जेड/இசட்/ஜெட், P पी/பி/பீ.
+ */
+const SPOKEN_LETTER: [string, RegExp][] = [
+  ["A", /^(?:ए|ஏ|எ)$/u],
+  ["H", /^(?:एच्?|ஹெச்|எச்)$/u],
+  ["Z", /^(?:ज\u093C?ेड|இசட்|ஜெட்)$/u],
+  ["P", /^(?:पी|பி|பீ)$/u],
+];
+const SEP = "[\\s.\\-]*";
+const SPOKEN_SEBI = new RegExp(
+  `(?<![\\p{L}\\p{M}])(?:आई|आइ|ஐ)${SEP}(?:एन|என்|என)${SEP}(ए|ஏ|எ|एच्?|ஹெச்|எச்|ज\\u093C?ेड|இசட்|ஜெட்|पी|பி|பீ)${SEP}((?:\\d[\\s-]?){8}\\d)(?![\\d\\p{L}])`,
+  "gu",
+);
+
+function extractSpokenSebi(text: string, out: InputValue[]): void {
+  for (const m of text.matchAll(SPOKEN_SEBI)) {
+    const letter = SPOKEN_LETTER.find(([, re]) => re.test(m[1]))?.[0];
+    if (!letter) continue;
+    const start = m.index ?? 0;
+    out.push(input("sebi_reg_no", `IN${letter}${m[2].replace(/[\s-]/g, "")}`, start, start + m[0].length, "stt"));
+  }
+}
+
 const MULTIPLIER: [RegExp, number][] = [
   [/^(crore|cr|करोड़|करोड|கோடி)$/i, 1e7],
   [/^(lakh|lakhs|lac|lacs|लाख|லட்சம்|லட்சம)$/i, 1e5],
@@ -173,6 +207,15 @@ function extractAmounts(text: string): ExtractedAmount[] {
   return out;
 }
 
+// IFSC (§6.2): 4 bank letters, a 0, then 6 branch letters/digits, as a whole token.
+const IFSC = /(?<![\p{L}\p{N}])([a-z]{4}0[a-z0-9]{6})(?![\p{L}\p{N}])/giu;
+
+function extractBank(text: string): Extraction["bank"] {
+  const ifsc = [...new Set([...text.matchAll(IFSC)].map((m) => m[1].toUpperCase()))];
+  const accounts = [...new Set([...text.matchAll(ACCOUNT_NEAR_KEYWORD)].map((m) => mask(m[2])))];
+  return { ifsc, accounts };
+}
+
 /** Run every deterministic extractor over normalised text. */
 export function extractEntities(text: string, origin: ClaimOrigin = "message_text"): Extraction {
   const inputs: InputValue[] = [];
@@ -180,7 +223,8 @@ export function extractEntities(text: string, origin: ClaimOrigin = "message_tex
   extractUpi(text, origin, inputs);
   extractPhones(text, origin, inputs);
   extractSebi(text, origin, inputs);
+  if (origin === "stt") extractSpokenSebi(text, inputs);
   const apkMentioned =
     inputs.some((i) => i.kind === "url" && /\.apk$/i.test(new URL(i.value).pathname)) || APK_FILENAME.test(text);
-  return { inputs, amounts: extractAmounts(text), apkMentioned, extractorVersion: EXTRACTOR_VERSION };
+  return { inputs, amounts: extractAmounts(text), apkMentioned, bank: extractBank(text), extractorVersion: EXTRACTOR_VERSION };
 }
