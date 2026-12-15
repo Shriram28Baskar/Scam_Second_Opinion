@@ -4,7 +4,8 @@ Status: **APPROVED by the owner 2026-12-15**: §1 external pinger (no `vercel.js
 proposed (Mumbai `bom1`, Node 26.x, secrets in Production only, Deployment Protection on Preview; the owner sets
 `PRIVACY_CONTACT` in Vercel before deploying); §3 sign-ups off. Applied so far: `supabase/config.jsonc`
 `enable_signup: false` (local CLI), and the hosted project's "Allow new users to sign up" turned off by the owner in
-the dashboard (2026-12-15). **Not yet applied:** §2 (no Vercel project exists yet; set these when it is created).
+the dashboard (2026-12-15). §2 **applied 2026-12-15** at the first production deploy (`bom1`, Node 26.x, 34 Production-only env vars incl.
+`PRIVACY_CONTACT`, Standard Protection) and §1 is live (cron-job.org, every 2 minutes); see the plan log, 2026-12-15.
 
 Original proposal follows.
 Drafted 2026-12-15 overnight, from your note of 2026-12-14 (free tiers only; no per-minute cron on Hobby; webhooks

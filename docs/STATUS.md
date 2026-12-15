@@ -1,5 +1,11 @@
 # Build status (2026-12-02, Days 1–5 verified live where keys allow; gaps G1–G4 closed)
 
+> **2026-12-15: deployed.** Production (Vercel Hobby, functions in Mumbai `bom1`):
+> https://scam-second-opinion-two.vercel.app. Web UI, Telegram and WhatsApp were tested live end to end, and the
+> guardian tick runs every 2 minutes from an external pinger. Still parked: WhatsApp template `scam_alert_v2` (in
+> review at Meta; `WHATSAPP_ALERT_TEMPLATE` unset in Production). Details: `docs/IMPLEMENTATION_PLAN.md` log,
+> 2026-12-15. The sections below are the 2026-12-02 snapshot and are partly out of date.
+
 ## What works now
 
 - **Web checker** at `/`: paste a message, link or number and get a verdict,
