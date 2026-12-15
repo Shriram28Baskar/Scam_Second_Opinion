@@ -138,10 +138,23 @@ the plugins above publish ESLint 10 support, whichever comes first.
 
 ### Line endings
 
-`.gitattributes` forces LF only for `*.ts`, `*.tsx`, `*.js`, `*.mjs`,
-`*.json` and `docs/adr/*.md`. Existing files were not renormalized. The
-existing CRLF Markdown files are outside these patterns and keep their line
-endings.
+`.gitattributes` normalizes every text file to LF (`* text=auto eol=lf`),
+and the project's own CRLF Markdown files were renormalized to LF.
+
+The three vendored skills listed in `skills-lock.json` (`gemini-api-dev`,
+`speech-to-text`, `text-to-speech`) are marked `-text` and kept
+byte-for-byte as installed. It is not known how their `computedHash` values
+are calculated (they do not match a SHA-256 of the file bytes with either
+line ending), so their bytes are left untouched. The vendored `impeccable`
+skill is kept byte-for-byte too (its `scripts/impeccable.cmd` launcher must
+stay CRLF), as are two test inputs whose mixed line endings are part of the
+data (`eval/review/review-sheet.csv`, the RBI alert-list HTML fixture).
+
+*Amended 2026-12-15:* the original M0a rule forced LF only for `*.ts`,
+`*.tsx`, `*.js`, `*.mjs`, `*.json` and `docs/adr/*.md`. Git for Windows'
+default `core.autocrlf=true` then checked other files (`.sql`, `.mts`,
+`.jsonl`, `.md`) out as CRLF in a fresh clone, so three multi-line anchors
+in `scripts/mutation-check.mjs` stopped matching.
 
 ## Assumptions
 

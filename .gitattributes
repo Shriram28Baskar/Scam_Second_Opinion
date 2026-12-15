@@ -1,6 +1,24 @@
+# Normalize every text file to LF in the repo and the working tree, whatever the
+# checkout's core.autocrlf (Git for Windows defaults to true). Without this, a fresh
+# Windows clone gets CRLF in .sql/.mts/.jsonl/.md files and the multi-line anchors in
+# scripts/mutation-check.mjs stop matching.
+* text=auto eol=lf
+
 *.ts text eol=lf
 *.tsx text eol=lf
 *.js text eol=lf
 *.mjs text eol=lf
 *.json text eol=lf
 docs/adr/*.md text eol=lf
+
+# Vendored third-party skills are kept byte-for-byte as installed, so line endings
+# are not converted: the three in skills-lock.json, and impeccable (its Windows
+# launcher scripts/impeccable.cmd must stay CRLF).
+.claude/skills/gemini-api-dev/** -text
+.claude/skills/speech-to-text/** -text
+.claude/skills/text-to-speech/** -text
+.claude/skills/impeccable/** -text
+
+# Test inputs whose mixed line endings are part of the data: kept byte-exact.
+eval/review/review-sheet.csv -text
+tests/fixtures/registries/rbi_alert_list.2026-11-28.html -text

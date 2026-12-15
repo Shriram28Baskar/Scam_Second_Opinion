@@ -1,4 +1,4 @@
-﻿---
+---
 name: eval-fixture
 description: Create, maintain, and validate deterministic evaluation fixtures for scam detection, classification, evidence verification, and AI model evaluation.
 ---

@@ -1,4 +1,4 @@
-﻿---
+---
 name: add-evidence-check
 description: Verify evidence, claims, sources, and provenance before implementing or modifying scam detection and scam analysis functionality.
 ---
