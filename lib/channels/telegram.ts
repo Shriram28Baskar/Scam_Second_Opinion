@@ -6,6 +6,7 @@
 
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { TELEGRAM_BOT_TOKEN_FORMAT } from "../env";
 import { readStreamCapped } from "../security/readCapped";
 import type { Incoming, Outgoing } from "./types";
 import { cleanName } from "./whatsapp";
@@ -87,7 +88,7 @@ export class TelegramClient {
     private readonly botToken: string,
     private readonly fetchImpl: FetchLike = fetch,
   ) {
-    if (!/^\d{5,16}:[A-Za-z0-9_-]{20,64}$/.test(botToken)) throw new Error("TELEGRAM_BOT_TOKEN has an unexpected format");
+    if (!TELEGRAM_BOT_TOKEN_FORMAT.test(botToken)) throw new Error("TELEGRAM_BOT_TOKEN has an unexpected format");
   }
 
   private call(method: string, body: Record<string, unknown>, timeoutMs = 10_000): Promise<Response> {

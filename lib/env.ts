@@ -7,6 +7,9 @@
 import { z } from "zod";
 import { parseSpeakerSpec } from "./voice/speakers";
 
+/** Bot API token shape; shared with TelegramClient so the two checks cannot drift apart. */
+export const TELEGRAM_BOT_TOKEN_FORMAT = /^\d{5,16}:[A-Za-z0-9_-]{20,64}$/;
+
 const optionalSecret = z
   .string()
   .trim()
@@ -74,7 +77,8 @@ const EnvSchema = z.object({
   /** Graph API version; Meta's docs used v27.0 on 2026-11-28. */
   WHATSAPP_GRAPH_VERSION: z.string().regex(/^v\d+\.\d+$/).default("v27.0"),
   // Telegram mirror (P1). secret_token: 1-256 chars of A-Z a-z 0-9 _ - (Bot API); we require ≥ 24.
-  TELEGRAM_BOT_TOKEN: optionalSecret,
+  /** Same format check as TelegramClient: a token the client would refuse is rejected here, where it can be isolated. */
+  TELEGRAM_BOT_TOKEN: optionalSecret.refine((v) => v === undefined || TELEGRAM_BOT_TOKEN_FORMAT.test(v), "<digits>:<20-64 chars of A-Z a-z 0-9 _ ->"),
   TELEGRAM_WEBHOOK_SECRET: optionalSecret.refine((v) => v === undefined || /^[A-Za-z0-9_-]{24,256}$/.test(v), "24-256 chars of A-Z a-z 0-9 _ -"),
   // Guardian loop (§7, plan Day 5). Off unless ADDRESS_ENC_KEY and USER_ID_HMAC_KEY are both set.
   /** AES-256-GCM key for stored send addresses and the elder's callback number: ≥ 32 random bytes, base64 (plan B2). */
@@ -133,8 +137,60 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   return parsed.data;
 }
 
+/**
+ * Optional features and the variables that configure them. A malformed value in one of these switches the
+ * whole feature off (every variable of its group is treated as unset, so it is never half-configured) instead
+ * of failing every route: a bad Telegram token must not take down WhatsApp, the web checker or the tick.
+ * Shared settings (Supabase, USER_ID_HMAC_KEY, Gemini, rate limits, retention) are not listed: they still fail loudly.
+ */
+const FEATURE_GROUPS = {
+  whatsapp: ["WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_APP_SECRET", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_GRAPH_VERSION", "WHATSAPP_BUSINESS_NUMBER"],
+  telegram: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "TELEGRAM_BOT_USERNAME"],
+  alertTemplate: ["WHATSAPP_ALERT_TEMPLATE", "WHATSAPP_ALERT_TEMPLATE_LANGS"],
+  voice: ["SARVAM_API_KEY", "SARVAM_STT_MODEL", "SARVAM_TTS_MODEL", "SARVAM_TTS_SPEAKER", "VOICE_REPLIES", "GEMINI_MODEL_STT"],
+  scripts: ["GEMINI_EMBED_MODEL", "SCRIPT_MATCHER", "SCRIPT_SIMILARITY"],
+  confirm: ["CHECK_TOKEN_KEY", "OCR_CONFIRM_TIMEOUT_SECONDS"],
+  guardian: ["ADDRESS_ENC_KEY", "GUARDIAN_REALERT_MINUTES", "GUARDIAN_MAX", "GUARDIAN_INVITE_HOURS"],
+  tick: ["GUARDIAN_TICK_SECRET"],
+  privacy: ["PRIVACY_CONTACT"],
+} as const satisfies Record<string, readonly (keyof Env)[]>;
+
+export type FeatureGroup = keyof typeof FEATURE_GROUPS;
+/** A feature switched off by a malformed setting: the invalid variable names, never their values. */
+export interface DisabledFeature {
+  group: FeatureGroup;
+  variables: string[];
+}
+
+const groupOf = new Map<string, FeatureGroup>(
+  Object.entries(FEATURE_GROUPS).flatMap(([g, vars]) => vars.map((v) => [v, g as FeatureGroup] as const)),
+);
+
+/**
+ * Parse for the running server: malformed optional-feature settings disable that feature (reported in
+ * `disabled`); a malformed shared setting still throws, naming only the variables.
+ */
+export function parseEnvIsolated(source: Record<string, string | undefined>): { env: Env; disabled: DisabledFeature[] } {
+  const first = EnvSchema.safeParse(source);
+  if (first.success) return { env: first.data, disabled: [] };
+  const bad = new Map<FeatureGroup, Set<string>>();
+  for (const issue of first.error.issues) {
+    const name = issue.path.join(".");
+    const group = groupOf.get(name);
+    if (!group) return { env: parseEnv(source), disabled: [] }; // a shared setting: throws with every bad name
+    bad.set(group, (bad.get(group) ?? new Set()).add(name));
+  }
+  const rest: Record<string, string | undefined> = { ...source };
+  for (const group of bad.keys()) for (const v of FEATURE_GROUPS[group]) delete rest[v];
+  return { env: parseEnv(rest), disabled: [...bad].map(([group, vars]) => ({ group, variables: [...vars].sort() })) };
+}
+
 export function getEnv(): Env {
-  cached ??= parseEnv(process.env);
+  if (!cached) {
+    const { env, disabled } = parseEnvIsolated(process.env);
+    if (disabled.length) console.error(JSON.stringify({ event: "env_feature_disabled", disabled }));
+    cached = env;
+  }
   return cached;
 }
 

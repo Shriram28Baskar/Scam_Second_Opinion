@@ -126,6 +126,10 @@ const MUTATIONS = [
   { id: "lookalike-alias-no-token", file: "lib/pipeline/checks/lookalike.ts", from: "    if (row.alias_of) continue;\n", to: "", run: UNIT("tests/checks.test.ts") },
   // Caught only while an alias row is unverified (the test checks against the real rows' state).
   { id: "lookalike-alias-trust-scope", file: "lib/pipeline/checks/lookalike.ts", from: "ROWS.filter((r) => !r.alias_of || registrableDomain(r.domain) === reg)", to: "ROWS", run: UNIT("tests/checks.test.ts") },
+  // ── Config isolation: one feature's bad setting must not take down unrelated routes ──
+  { id: "env-feature-isolation", file: "lib/env.ts", from: "const { env, disabled } = parseEnvIsolated(process.env);", to: "const env = parseEnv(process.env), disabled: DisabledFeature[] = [];", run: UNIT("tests/env-isolation.test.ts") },
+  { id: "env-telegram-token-format", file: "lib/env.ts", from: "optionalSecret.refine((v) => v === undefined || TELEGRAM_BOT_TOKEN_FORMAT.test(v),", to: "optionalSecret.refine((v) => v === undefined || true,", run: UNIT("tests/env-isolation.test.ts") },
+  { id: "env-group-dropped-whole", file: "lib/env.ts", from: "for (const group of bad.keys()) for (const v of FEATURE_GROUPS[group]) delete rest[v];", to: "for (const vars of bad.values()) for (const v of vars) delete rest[v];", run: UNIT("tests/env-isolation.test.ts") },
   { id: "g8-spoken-sebi-stt-only", file: "lib/pipeline/extract.ts", from: `if (origin === "stt") extractSpokenSebi(text, inputs);`, to: "extractSpokenSebi(text, inputs);", run: UNIT("tests/extract.test.ts") },
 ];
 
