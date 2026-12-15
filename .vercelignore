@@ -1,0 +1,70 @@
+# Files vercel deploy (CLI) must not upload. The CLI does not read .gitignore, so this mirrors it plus local tool folders.
+# Keep in step with .gitignore.
+
+# --- Environment files (keep the committed template) ---
+.env
+.env.*
+!.env.example
+
+# --- Credentials and private keys ---
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_rsa.*
+id_ecdsa
+id_ecdsa.*
+id_ed25519
+id_ed25519.*
+!*.pub
+credentials.json
+service-account*.json
+
+# --- Claude Code personal/local settings (may hold local paths or tokens) ---
+.claude/settings.local.json
+
+# --- OS metadata ---
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# --- Additional local credentials and secrets ---
+CLAUDE.local.md
+.envrc
+.netrc
+secrets.json
+*.jks
+*.keystore
+.npmrc
+.pypirc
+
+# --- Node.js / Next.js build output and dependencies (M0a) ---
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+
+# --- Browser-automation artefacts (Playwright MCP screenshots/snapshots) ---
+.playwright-mcp/
+
+# --- Supabase CLI local artefacts (M0b) ---
+supabase/.branches/
+supabase/.temp/
+
+# eval-only LLM/embedding cache and raw outcomes (§12.1a.4)
+/eval/.cache/
+
+# Playwright (npm run test:e2e)
+/test-results/
+/playwright-report/
+
+# Vercel CLI project link (vercel link)
+.vercel/
+
+# Local tool state (not in .gitignore here; ignored via other excludes)
+.claude/
+.impeccable/
+.vercel/
+.git/
