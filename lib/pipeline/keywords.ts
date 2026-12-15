@@ -76,6 +76,34 @@ export function containsAnyStem(text: string, phrases: string[]): boolean {
   return false;
 }
 
+// A Tamil or Devanagari word that ends in a dead consonant (pulli U+0BCD / halant U+094D) loses that
+// sign when a case ending is added: நபர் → நபரிடம், நபருக்கு, நபரை. The ending starts with a dependent
+// vowel sign (or the virama itself, as in நபர்கள்).
+const FINAL_VIRAMA = /[्்]$/u;
+const VOWEL_SIGN_OR_VIRAMA = /^[ा-्ா-்]$/u;
+
+/**
+ * Like containsAny, for ALLOWLISTS that must stay strict: an Indic phrase ending in a pulli/halant also
+ * matches when a vowel sign takes that sign's place (a case ending), and in no other way. A phrase with
+ * no final virama matches as a substring (it already covers suffixes such as Hindi एजेंट → एजेंटों), and
+ * Latin phrases keep whole-word matching.
+ */
+export function containsAnyInflected(text: string, phrases: string[]): boolean {
+  const lower = text.toLowerCase();
+  for (const phrase of phrases) {
+    if (LATIN.test(phrase) || !FINAL_VIRAMA.test(phrase)) {
+      if (containsAny(text, [phrase])) return true;
+      continue;
+    }
+    const stem = phrase.slice(0, -1).toLowerCase();
+    for (let i = lower.indexOf(stem); i >= 0; i = lower.indexOf(stem, i + 1)) {
+      const next = lower[i + stem.length];
+      if (next !== undefined && VOWEL_SIGN_OR_VIRAMA.test(next)) return true;
+    }
+  }
+  return false;
+}
+
 /** Split into sentences on . ! ? । (Devanagari danda) and newlines. */
 export function sentences(text: string): string[] {
   return text

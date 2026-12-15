@@ -113,9 +113,10 @@ How to read it honestly: on these items a plain prompt already catches every sca
 SCAM verdicts carry checkable proof and that it can't be talked down. Its cost shows up in false alarms, which aren't
 measured yet: on the *provisional* benign labels the full system raised **50 alarms per 100 benign messages** (a plain
 prompt: 16), mostly CAN'T VERIFY because unverified sources and the eval's empty registry store leave coverage
-incomplete, and 2 SCAM verdicts on one Tamil delivery-OTP notice (text and its voice copy). Script similarity is **off**
-in production: at today's 0.75 bound it flags every tune benign message
-([proposal](docs/proposals/script-similarity-bounds.md)). Voice notes are clean synthetic TTS, so real recordings
+incomplete, and 2 SCAM verdicts on one Tamil delivery-OTP notice (text and its voice copy; the rule miss behind them is fixed
+since, not yet re-measured). Script similarity is **off** in production: the old 0.75 bound flagged every tune
+benign message, so the bounds are now MEDIUM ≥ 0.88 / STRONG ≥ 0.92 (0/29 tune benign), and it stays off until
+they are re-measured with reviewed labels ([proposal](docs/proposals/script-similarity-bounds.md)). Voice notes are clean synthetic TTS, so real recordings
 will do worse than 4/4.
 
 ## Running it

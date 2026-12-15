@@ -65,8 +65,8 @@ const MUTATIONS = [
   { id: "g4-content-size", file: "lib/guardian/alert.ts", from: "  if (Buffer.byteLength(JSON.stringify(content)) > MAX_CONTENT_BYTES) delete content.seed;\n", to: "", run: UNIT("tests/guardian-system.test.ts") },
   // ── Day 6: script similarity (§6.3, C9, §6.3a.10) ──
   { id: "d6-c9-synthetic-only", file: "lib/pipeline/checks/scripts.ts", from: `const syntheticOnly = qualifying.every((m) => m.sourceTier === "SYNTHETIC");`, to: "const syntheticOnly = false;", run: UNIT("tests/scripts-library.test.ts") },
-  { id: "d6-bound-strong", file: "lib/pipeline/checks/scripts.ts", from: "export const BOUND_STRONG = 0.85;", to: "export const BOUND_STRONG = 0.8;", run: UNIT("tests/scripts-library.test.ts") },
-  { id: "d6-bound-medium", file: "lib/pipeline/checks/scripts.ts", from: "export const BOUND_MEDIUM = 0.75;", to: "export const BOUND_MEDIUM = 0.7;", run: UNIT("tests/scripts-library.test.ts") },
+  { id: "d6-bound-strong", file: "lib/pipeline/checks/scripts.ts", from: "export const BOUND_STRONG = 0.92;", to: "export const BOUND_STRONG = 0.919;", run: UNIT("tests/scripts-library.test.ts") },
+  { id: "d6-bound-medium", file: "lib/pipeline/checks/scripts.ts", from: "export const BOUND_MEDIUM = 0.88;", to: "export const BOUND_MEDIUM = 0.879;", run: UNIT("tests/scripts-library.test.ts") },
   { id: "d6-redact-before-embed", file: "lib/pipeline/checks/scripts.ts", from: "matches = await matcher.match(redact(text));", to: "matches = await matcher.match(text);", run: UNIT("tests/scripts-library.test.ts") },
   { id: "d6-ai-inference-provenance", file: "lib/pipeline/checks/scripts.ts", from: `provenance: "SIMILARITY_MATCH",`, to: `provenance: "REGISTRY_LOOKUP",`, run: UNIT("tests/scripts-library.test.ts") },
   { id: "d6-library-licence", file: "lib/scripts/library.ts", from: `if ((row.source_tier === "SYNTHETIC" || row.dataset) && !row.licence) problems.push`, to: `if (false) problems.push`, run: UNIT("tests/scripts-library.test.ts") },
@@ -99,7 +99,7 @@ const MUTATIONS = [
   { id: "s3-sb-key-header", file: "lib/pipeline/checks/network.ts", from: "const res = await fetchImpl(SB_ENDPOINT, {", to: "const res = await fetchImpl(`${SB_ENDPOINT}?key=${encodeURIComponent(apiKey)}`, {", run: UNIT("tests/checks.test.ts") },
   { id: "g8-spoken-sebi", file: "lib/pipeline/extract.ts", from: `if (origin === "stt") extractSpokenSebi(text, inputs);`, to: "", run: UNIT("tests/extract.test.ts", "tests/pipeline.test.ts") },
   { id: "otp-delivery-medium", file: "lib/pipeline/checks/rules.ts", from: "if (isDeliveryHandoverOnly(text, hit, terms, requests, negations)) {", to: "if (false) {", run: UNIT("tests/checks.test.ts", "tests/pipeline.test.ts") },
-  { id: "otp-delivery-every-sentence", file: "lib/pipeline/checks/rules.ts", from: "    if (!containsAny(h.sentence, contexts)) return false;\n", to: "", run: UNIT("tests/checks.test.ts") },
+  { id: "otp-delivery-every-sentence", file: "lib/pipeline/checks/rules.ts", from: "    if (!containsAnyInflected(h.sentence, contexts)) return false; // Tamil case endings (owner decision 2026-12-15)\n", to: "", run: UNIT("tests/checks.test.ts") },
   { id: "otp-delivery-remote-channel", file: "lib/pipeline/checks/rules.ts", from: "containsAnyStem(text, flatten(d.remote_channels)) || ", to: "", run: UNIT("tests/checks.test.ts") },
   { id: "otp-delivery-stem", file: "lib/pipeline/checks/rules.ts", from: "if (containsAnyStem(text, flatten(d.remote_channels)) || containsAnyStem(text, flatten(d.money_words)))", to: "if (containsAny(text, flatten(d.remote_channels)) || containsAny(text, flatten(d.money_words)))", run: UNIT("tests/checks.test.ts") },
   { id: "otp-delivery-money-words", file: "lib/pipeline/checks/rules.ts", from: " || containsAnyStem(text, flatten(d.money_words))", to: "", run: UNIT("tests/checks.test.ts") },
@@ -120,6 +120,8 @@ const MUTATIONS = [
   { id: "sebi-asof-must-agree", file: "lib/registry/ingest.ts", from: "if (r.publisherAsOf && input.statedAsOf && r.publisherAsOf !== input.statedAsOf) {", to: "if (false) {", run: UNIT("tests/registry-xls.test.ts") },
   { id: "eval-voice-origin-stt", file: "lib/eval/run.ts", from: '    texts = [heard.text];\n    origin = "stt";', to: "    texts = [heard.text];", run: UNIT("tests/eval-run.test.ts") },
   { id: "eval-stt-cache-no-errors", file: "lib/eval/cache.ts", from: "    const out = await this.inner.transcribe(bytes, mime);\n", to: '    const out = await this.inner.transcribe(bytes, mime).catch(() => ({ text: "" }));\n', run: UNIT("tests/eval-cache.test.ts") },
+  { id: "otp-handover-inflected-contexts", file: "lib/pipeline/checks/rules.ts", from: "if (!containsAnyInflected(h.sentence, contexts)) return false;", to: "if (!containsAnyInflected(h.sentence, contexts.filter((c) => !/[\\u094D\\u0BCD]$/u.test(c)))) return false;", run: UNIT("tests/checks.test.ts") },
+  { id: "otp-handover-inflection-strict", file: "lib/pipeline/keywords.ts", from: "if (next !== undefined && VOWEL_SIGN_OR_VIRAMA.test(next)) return true;", to: "if (next !== undefined) return true;", run: UNIT("tests/checks.test.ts") },
   { id: "g8-spoken-sebi-stt-only", file: "lib/pipeline/extract.ts", from: `if (origin === "stt") extractSpokenSebi(text, inputs);`, to: "extractSpokenSebi(text, inputs);", run: UNIT("tests/extract.test.ts") },
 ];
 

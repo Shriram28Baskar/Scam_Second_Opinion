@@ -262,16 +262,16 @@ function matcherFor(entries: Parameters<typeof compiled>[0], query: number[], fa
   return { libraryVersion: m.libraryVersion, embeddingModel: m.embeddingModel, match: (t) => m.match(t), seen: embedder.seen };
 }
 
-describe("script_similarity check (§6.3: ≥ 0.85 STRONG, 0.75–0.85 MEDIUM; AI inference; C9)", () => {
+describe("script_similarity check (U12 owner decision 2026-12-15: ≥ 0.92 STRONG, 0.88–0.92 MEDIUM; AI inference; C9)", () => {
   const primary = (id: string, type: string, c: number) => ({ id, scamType: type, sourceTier: "PRIMARY_OFFICIAL" as const, vector: at_cos(c) });
   const synthetic = (id: string, type: string, c: number) => ({ id, scamType: type, sourceTier: "SYNTHETIC" as const, vector: at_cos(c) });
   const run = async (m: ScriptMatcher | undefined, text = "msg") => capAll([await checkScriptSimilarity(text, "message_text", m, at)])[0];
 
-  it("uses the existing bounds", () => {
-    expect([BOUND_MEDIUM, BOUND_STRONG]).toEqual([0.75, 0.85]);
+  it("uses the owner-approved bounds (U12, from the tune partition only)", () => {
+    expect([BOUND_MEDIUM, BOUND_STRONG]).toEqual([0.88, 0.92]);
   });
-  it("≥ 0.85 → SCRIPT_MATCH:<type> STRONG, AI_INFERENCE, INFERRED, not required, not value-sensitive", async () => {
-    const r = await run(matcherFor([primary("a", "digital_arrest", 0.9)], [1, 0]));
+  it("≥ 0.92 → SCRIPT_MATCH:<type> STRONG, AI_INFERENCE, INFERRED, not required, not value-sensitive", async () => {
+    const r = await run(matcherFor([primary("a", "digital_arrest", 0.95)], [1, 0]));
     expect(r.status).toBe("MATCH");
     expect(r.required).toBe(false);
     expect(r.valueSensitive).toBe(false);
@@ -286,20 +286,21 @@ describe("script_similarity check (§6.3: ≥ 0.85 STRONG, 0.75–0.85 MEDIUM; A
     expect(e.capReasons).toContain("AI_INFERENCE");
     expect(e.params.type).toBe("digital_arrest");
   });
-  it("exactly 0.85 is STRONG and exactly 0.75 is MEDIUM; below 0.75 is NO_MATCH with no evidence", async () => {
-    // Exact bounds are checked against the similarity the matcher reports (cosine of unit vectors).
-    expect((await run(matcherFor([primary("a", "kyc_block", 0.85)], [1, 0]))).evidence[0].uncappedSeverity).toBe("STRONG");
+  it("just above 0.92 is STRONG, just below is MEDIUM; just above 0.88 is MEDIUM, just below is NO_MATCH", async () => {
+    // Library vectors are float32, so a reported cosine is never exactly a bound: test 1e-4 either side.
+    expect((await run(matcherFor([primary("a", "kyc_block", 0.9201)], [1, 0]))).evidence[0].uncappedSeverity).toBe("STRONG");
+    expect((await run(matcherFor([primary("a", "kyc_block", 0.9199)], [1, 0]))).evidence[0].uncappedSeverity).toBe("MEDIUM");
   });
   it("records the best similarity (3 decimals) in the evidence params, for the eval and calibration (U12)", async () => {
-    expect((await run(matcherFor([primary("a", "kyc_block", 0.8765)], [1, 0]))).evidence[0].params).toMatchObject({ type: "kyc_block", similarity: 0.877 });
-    expect((await run(matcherFor([primary("a", "kyc_block", 0.8)], [1, 0]))).evidence[0].uncappedSeverity).toBe("MEDIUM");
-    expect((await run(matcherFor([primary("a", "kyc_block", 0.75)], [1, 0]))).evidence[0].uncappedSeverity).toBe("MEDIUM");
-    const none = await run(matcherFor([primary("a", "kyc_block", 0.7)], [1, 0]));
+    expect((await run(matcherFor([primary("a", "kyc_block", 0.9012)], [1, 0]))).evidence[0].params).toMatchObject({ type: "kyc_block", similarity: 0.901 });
+    expect((await run(matcherFor([primary("a", "kyc_block", 0.9)], [1, 0]))).evidence[0].uncappedSeverity).toBe("MEDIUM");
+    expect((await run(matcherFor([primary("a", "kyc_block", 0.8801)], [1, 0]))).evidence[0].uncappedSeverity).toBe("MEDIUM");
+    const none = await run(matcherFor([primary("a", "kyc_block", 0.8799)], [1, 0]));
     expect(none.status).toBe("NO_MATCH");
     expect(none.evidence).toEqual([]);
   });
-  it("C9: when every match at or above 0.75 is SYNTHETIC, the evidence is capped at MEDIUM (SYNTHETIC_ONLY_MATCH)", async () => {
-    const r = await run(matcherFor([synthetic("a", "kyc_block", 0.95), synthetic("b", "kyc_block", 0.8), primary("c", "kyc_block", 0.6)], [1, 0]));
+  it("C9: when every match at or above the MEDIUM bound is SYNTHETIC, the evidence is capped at MEDIUM (SYNTHETIC_ONLY_MATCH)", async () => {
+    const r = await run(matcherFor([synthetic("a", "kyc_block", 0.95), synthetic("b", "kyc_block", 0.9), primary("c", "kyc_block", 0.6)], [1, 0]));
     const e = r.evidence[0];
     expect(e.uncappedSeverity).toBe("STRONG");
     expect(e.syntheticOnly).toBe(true);
@@ -307,7 +308,7 @@ describe("script_similarity check (§6.3: ≥ 0.85 STRONG, 0.75–0.85 MEDIUM; A
     expect(e.capReasons).toContain("SYNTHETIC_ONLY_MATCH");
   });
   it("C9 does not apply when any qualifying match is non-synthetic", async () => {
-    const r = await run(matcherFor([synthetic("a", "kyc_block", 0.95), primary("b", "lottery_prize", 0.76)], [1, 0]));
+    const r = await run(matcherFor([synthetic("a", "kyc_block", 0.95), primary("b", "lottery_prize", 0.89)], [1, 0]));
     const e = r.evidence[0];
     expect(e.syntheticOnly).toBe(false);
     expect(e.capReasons).not.toContain("SYNTHETIC_ONLY_MATCH");
@@ -363,7 +364,7 @@ describe("analyze() with a script matcher (§6.3, §6.5 fusion set A, §6.3a.12 
     const r = await analyze({ text: benignText }, deps({ scripts: matcherFor(lib, [1, 0]) }));
     expect(r.versions.scriptLibraryVersion).toBe("scripts-0000000000000001");
     expect(r.versions.embeddingModel).toBe("fake-embed");
-    expect(r.versions.checkVersions.script_similarity).toBe("script-similarity-1.0.0");
+    expect(r.versions.checkVersions.script_similarity).toBe("script-similarity-1.1.0");
     expect(r.versions.registrySnapshotIds).not.toContain("scripts-0000000000000001");
   });
 

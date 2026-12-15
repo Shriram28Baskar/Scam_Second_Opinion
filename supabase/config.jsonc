@@ -203,7 +203,10 @@
     // Requires enable_refresh_token_rotation = true.
     "refresh_token_reuse_interval": 10,
     // Allow/disallow new user signups to your project. Existing users can still sign in.
-    "enable_signup": true,
+    // Off (owner decision 2026-12-15): the app never uses Supabase Auth (server-side secret key only; anon and
+    // authenticated have no table grants), so sign-ups are an unused way in. The hosted project is set in the
+    // dashboard, not from this file.
+    "enable_signup": false,
     // Allow/disallow anonymous sign-ins to your project.
     "enable_anonymous_sign_ins": false,
     // Allow/disallow testing manual linking of accounts

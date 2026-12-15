@@ -1,6 +1,13 @@
 # Proposal: free-tier deploy settings (Vercel Hobby, Supabase free): for owner review
 
-Status: **PROPOSED, nothing applied.** No `vercel.json` exists in the repo and `supabase/config.jsonc` is unchanged.
+Status: **APPROVED by the owner 2026-12-15**: §1 external pinger (no `vercel.json`, no Vercel schedule); §2 as
+proposed (Mumbai `bom1`, Node 26.x, secrets in Production only, Deployment Protection on Preview; the owner sets
+`PRIVACY_CONTACT` in Vercel before deploying); §3 sign-ups off. Applied so far: `supabase/config.jsonc`
+`enable_signup: false` (local CLI). **Not yet applied:** the hosted project's sign-up toggle (needs the dashboard or a
+Supabase access token; see §3. Prefer the dashboard toggle over `supabase config push`, which would also push this
+file's other auth settings, such as the local `site_url`), and §2 (no Vercel project exists yet; set these when it is created).
+
+Original proposal follows.
 Drafted 2026-12-15 overnight, from your note of 2026-12-14 (free tiers only; no per-minute cron on Hobby; webhooks
 tick opportunistically, and a free external pinger calls `POST /api/guardian/tick`). Each change below is
 production config, so it waits for your go-ahead.

@@ -5,6 +5,7 @@ import { checkLookalike, findLookalike } from "../lib/pipeline/checks/lookalike"
 import { checkDomainAge, checkSafeBrowsing, clearRdapCache } from "../lib/pipeline/checks/network";
 import { checkRbiAlertList, checkSebiRegister, compareNames, onceSnapshotStore, sebiRegistryFor, type RegistryId, type RegistryStore } from "../lib/pipeline/checks/registry";
 import { checkFakeGovDomain, checkOtpRequest, checkPhoneOrigin, checkUpiValidRule } from "../lib/pipeline/checks/rules";
+import { containsAnyInflected } from "../lib/pipeline/keywords";
 import { fakeFetch, inp, memoryRegistry, NOW } from "./helpers";
 
 const at = NOW.toISOString();
@@ -99,6 +100,40 @@ describe("rule checks", () => {
     expect(otp(Array(25).fill(handover).join(" "))).toEqual(["OTP_REQUEST:HARD"]);
     // The plain handover still downgrades, and an order number isn't a phone number.
     expect(otp(`${handover} Order 4821-77.`)).toEqual(["OTP_REQUEST_DELIVERY_HANDOVER:MEDIUM"]);
+  });
+  it("delivery-handover contexts match Tamil case endings and Hindi oblique forms (owner decision 2026-12-15)", () => {
+    // Synthetic phrasing written for this test (not eval items, §12.1a). A Tamil case ending replaces the
+    // final pulli of the listed word (நபர் → நபரிடம், நபருக்கு, நபரை); Hindi adds oblique endings (एजेंटों).
+    const otp = (text: string) => checkOtpRequest(text, "message_text", at).evidence.map((e) => `${e.code}:${e.severity}`);
+    for (const text of [
+      "பார்சல் வந்ததும் டெலிவரி நபருக்கு ஓடிபி கொடுங்கள்.",
+      "டெலிவரி பார்ட்னரிடம் ஓடிபி சொல்லுங்கள்.",
+      "பொருளை வாங்கும்போது டெலிவரி செய்பவரிடம் ஓடிபி சொல்லவும்.",
+      "டெலிவரி நேரத்திலேயே ஓடிபி கொடுங்கள்.",
+      "डिलीवरी एजेंटों को ओटीपी बताएं।",
+      "सामान मिलने पर डिलीवरी बॉय को ओटीपी दीजिए।",
+    ]) {
+      expect(otp(text), text).toEqual(["OTP_REQUEST_DELIVERY_HANDOVER:MEDIUM"]);
+    }
+    // The rest of the allowlist still applies to inflected forms: a remote channel or money word keeps it HARD.
+    expect(otp("டெலிவரி நபருக்கு ஓடிபி அனுப்புங்கள்.")).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp("டெலிவரி நபரிடம் ஓடிபி சொல்லுங்கள். ரீஃபண்ட் கிடைக்கும்.")).toEqual(["OTP_REQUEST:HARD"]);
+    expect(otp("डिलीवरी एजेंटों को ओटीपी बताएं। रिफंड मिलेगा।")).toEqual(["OTP_REQUEST:HARD"]);
+  });
+  it("containsAnyInflected: a pulli/halant-final Indic phrase matches with a vowel sign in its place, and nothing looser", () => {
+    const ta = ["டெலிவரி நபர்"];
+    for (const t of ["டெலிவரி நபர் வருவார்", "டெலிவரி நபரிடம்", "டெலிவரி நபருக்கு", "டெலிவரி நபரை", "டெலிவரி நபரின்", "டெலிவரி நபர்களிடம்"]) {
+      expect(containsAnyInflected(t, ta), t).toBe(true);
+    }
+    // The stem followed by another consonant, a space or the end is a different (or broken) word.
+    for (const t of ["டெலிவரி நபரக", "டெலிவரி நபர வருவார்", "டெலிவரி நபர", "டெலிவரி நப"]) {
+      expect(containsAnyInflected(t, ta), t).toBe(false);
+    }
+    // Same rule for a Devanagari halant; Latin phrases keep whole-word matching (no stems on an allowlist).
+    expect(containsAnyInflected("एजेंटों", ["एजेंट्"])).toBe(true);
+    expect(containsAnyInflected("एजेंटक", ["एजेंट्"])).toBe(false);
+    expect(containsAnyInflected("delivery agents", ["delivery agent"])).toBe(false);
+    expect(containsAnyInflected("the delivery agent", ["delivery agent"])).toBe(true);
   });
   it("fake_gov_domain applies only with a government claim and spares .gov.in and curated official domains", () => {
     const gov = establishClaims("Income Tax refund pending");

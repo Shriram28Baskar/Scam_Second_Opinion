@@ -32,9 +32,9 @@ const EnvSchema = z.object({
   /** Where script similarity runs: the committed compiled library in memory (default) or the 0006 match_scripts RPC. */
   SCRIPT_MATCHER: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["memory", "supabase"]).default("memory")),
   /**
-   * Script similarity in production replies: off by default. Its bounds (0.85/0.75, U12) are uncalibrated and
-   * benign texts measured 0.77–0.88 against the library, so it stays off until the owner calibrates them on the
-   * eval tune partition and turns it on. `npm run eval` always runs it.
+   * Script similarity in production replies: off by default. Its bounds (0.92/0.88, U12) were set from the eval
+   * tune partition with benign labels not yet reviewed, so it stays off until the owner re-measures them with
+   * confirmed labels and turns it on (owner decision 2026-12-15). `npm run eval` always runs it.
    */
   SCRIPT_SIMILARITY: z.preprocess((v) => (v === "" ? undefined : v), z.enum(["on", "off"]).default("off")),
   // Sarvam (§4.1 STT/TTS). Server-only key, sent as the api-subscription-key header.

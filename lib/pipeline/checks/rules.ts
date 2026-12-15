@@ -7,11 +7,11 @@ import brandFile from "../../../data/registries/brand_domains.json";
 import { financeContext, isEstablished, type Claims } from "../claims";
 import { isGovernmentDomain, registrableDomain } from "../domain";
 import { APK_FILENAME } from "../extract";
-import { containsAny, containsAnyStem, flatten, sentenceRule } from "../keywords";
+import { containsAnyInflected, containsAnyStem, flatten, sentenceRule } from "../keywords";
 import type { CheckResult, InputValue } from "../types";
 import { curatedHashOk, makeEvidence, messageInput, result, ruleSource } from "./common";
 
-export const RULES_VERSION = "rules-1.2.0"; // 1.1.0: APK filenames in any script and with () or [] (review finding 2); 1.2.0: @valid UPI needs the .<category> suffix, delivery-handover OTP is MEDIUM
+export const RULES_VERSION = "rules-1.3.0"; // 1.1.0: APK filenames in any script and with () or [] (review finding 2); 1.2.0: @valid UPI needs the .<category> suffix, delivery-handover OTP is MEDIUM; 1.3.0: handover contexts match Tamil case endings
 
 const OTP_HASH_OK = curatedHashOk("data/keywords/otp_request.json", otpFile);
 const REMOTE_HASH_OK = curatedHashOk("data/keywords/remote_access.json", remoteFile);
@@ -40,7 +40,7 @@ function isDeliveryHandoverOnly(
   let h: ReturnType<typeof sentenceRule> = first;
   for (let n = 0; h; n++) {
     if (n >= OTP_SCAN_MAX) return false; // fail closed: never decide on a partial scan
-    if (!containsAny(h.sentence, contexts)) return false;
+    if (!containsAnyInflected(h.sentence, contexts)) return false; // Tamil case endings (owner decision 2026-12-15)
     rest = rest.replace(h.sentence, " ");
     h = sentenceRule(rest, terms, requests, negations);
   }

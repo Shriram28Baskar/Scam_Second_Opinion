@@ -1,9 +1,10 @@
 // script_similarity (§6.3 "Scam-script similarity"; provenance §6.3a.10; cap C9).
 //
 // The redacted, normalised message is embedded and compared (cosine, top 5) with the scam-script library.
-// Best similarity ≥ 0.85 → STRONG, 0.75–0.85 → MEDIUM (U12: uncalibrated bounds). Evidence
+// Best similarity ≥ 0.92 → STRONG, 0.88–0.92 → MEDIUM (U12, owner decision 2026-12-15, set from the tune
+// partition only: docs/proposals/script-similarity-bounds.md; re-measure once the benign labels are reviewed). Evidence
 // SCRIPT_MATCH:<type>, provenance SIMILARITY_MATCH → AI_INFERENCE, so it sits in fusion set A: it moves
-// MODEL_ADJUSTED only, never FLOOR or FLOOR₀. C9: when every match ≥ 0.75 is SYNTHETIC the evidence is
+// MODEL_ADJUSTED only, never FLOOR or FLOOR₀. C9: when every match ≥ the MEDIUM bound is SYNTHETIC the evidence is
 // capped at MEDIUM. The SourceRef carries the best match's tier, so C11 applies too.
 // Not a required check (§6.3a.5): if it can't run, the check is ERROR and coverage is unaffected.
 
@@ -12,10 +13,10 @@ import { MatcherError, type ScriptMatcher } from "../../scripts/matcher";
 import type { CheckResult, ClaimOrigin, SourceRef, ValidationFailure } from "../types";
 import { makeEvidence, messageInput, result, sourceRef } from "./common";
 
-export const SCRIPTS_VERSION = "script-similarity-1.0.0";
+export const SCRIPTS_VERSION = "script-similarity-1.1.0"; // 1.1.0: bounds 0.85/0.75 → 0.92/0.88 (U12)
 export const CHECK_ID = "script_similarity";
-export const BOUND_STRONG = 0.85;
-export const BOUND_MEDIUM = 0.75;
+export const BOUND_STRONG = 0.92;
+export const BOUND_MEDIUM = 0.88;
 
 function librarySource(checkedAt: string, failure?: string): SourceRef {
   return sourceRef("scam_script_library", "MODEL", {

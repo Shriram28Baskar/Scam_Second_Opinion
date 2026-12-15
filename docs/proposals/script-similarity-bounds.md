@@ -1,7 +1,8 @@
 # Proposal: SCRIPT_SIMILARITY bounds (U12), from the tune partition only
 
-Status: **PROPOSED, nothing changed.** `lib/pipeline/checks/scripts.ts` still has STRONG ≥ 0.85 and MEDIUM ≥ 0.75,
-and `SCRIPT_SIMILARITY` stays `off` in production. Drafted 2026-12-15.
+Status: **Option 2 bounds APPLIED, feature still off (owner decision 2026-12-15).** `lib/pipeline/checks/scripts.ts`
+now has STRONG ≥ 0.92 and MEDIUM ≥ 0.88 (`script-similarity-1.1.0`), and `SCRIPT_SIMILARITY` stays `off` in production
+until the owner finishes the benign label review and the bounds are re-measured (option 3). Drafted 2026-12-15.
 
 ## How this was measured
 
