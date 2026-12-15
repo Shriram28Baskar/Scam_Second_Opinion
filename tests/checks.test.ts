@@ -1,5 +1,5 @@
 import { domainToASCII } from "node:url";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { establishClaims } from "../lib/pipeline/claims";
 import { checkLookalike, findLookalike } from "../lib/pipeline/checks/lookalike";
 import { checkDomainAge, checkSafeBrowsing, clearRdapCache } from "../lib/pipeline/checks/network";
@@ -35,7 +35,7 @@ describe("lookalike_domain", () => {
 });
 
 describe(".bank.in (RBI's restricted domain for banks; 7 brands redirected there, live check 2026-12-15)", () => {
-  const BANK_IN = ["www.sbi.bank.in", "sbi.bank.in", "onlinesbi.sbi.bank.in", "www.hdfc.bank.in", "www.icici.bank.in", "www.axis.bank.in", "www.kotak.bank.in", "www.canarabank.bank.in"];
+  const BANK_IN = ["www.sbi.bank.in", "sbi.bank.in", "onlinesbi.sbi.bank.in", "www.hdfc.bank.in", "www.icici.bank.in", "www.axis.bank.in", "www.kotak.bank.in", "www.canarabank.bank.in", "pnb.bank.in"];
   it("bank.in is a multi-label suffix: the bank's name is the registrable label", () => {
     expect(registrableDomain("www.hdfc.bank.in")).toBe("hdfc.bank.in");
     expect(registrableDomain("onlinesbi.sbi.bank.in")).toBe("sbi.bank.in");
@@ -64,6 +64,44 @@ describe(".bank.in (RBI's restricted domain for banks; 7 brands redirected there
     expect(failures("https://www.hdfc.bank.in/").includes("ROW_UNSOURCED")).toBe(hdfcAlias.verified_at === null);
     const mainsSourced = rows.filter((r) => !r.alias_of).every((r) => r.verified_at !== null);
     expect(failures("https://www.example.org/").includes("ROW_UNSOURCED")).toBe(!mainsSourced);
+  });
+  it("an unverified alias makes only its own links unsourced (real rows are all verified, so one is unverified here)", async () => {
+    vi.resetModules();
+    vi.doMock("../data/registries/brand_domains.json", async (importOriginal) => {
+      const real = (await importOriginal()) as { default: { rows: { domain: string; verified_at: string | null }[] } };
+      const rows = real.default.rows.map((r) => (r.domain === "hdfc.bank.in" ? { ...r, verified_at: null } : r));
+      return { default: { ...real.default, rows } };
+    });
+    try {
+      const { checkLookalike: check } = await import("../lib/pipeline/checks/lookalike");
+      const failures = (url: string) => check([inp({ value: url })], "", at)[0].source?.validation.failures ?? [];
+      expect(failures("https://www.hdfc.bank.in/")).toContain("ROW_UNSOURCED");
+      expect(failures("https://www.example.org/")).not.toContain("ROW_UNSOURCED");
+      expect(failures("https://www.icici.bank.in/")).not.toContain("ROW_UNSOURCED");
+    } finally {
+      vi.doUnmock("../data/registries/brand_domains.json");
+      vi.resetModules();
+    }
+  });
+  it("owner verified the seven .bank.in aliases (live checks, 2026-12-15): their links count as sourced", () => {
+    const rows = brandFile.rows as { domain: string; verified_at: string | null; alias_of?: string }[];
+    const verified = ["sbi.bank.in", "hdfc.bank.in", "icici.bank.in", "axis.bank.in", "kotak.bank.in", "canarabank.bank.in", "pnb.bank.in"];
+    expect(rows.filter((r) => r.alias_of).map((r) => r.domain).sort()).toEqual([...verified].sort());
+    for (const d of verified) {
+      expect(rows.find((r) => r.domain === d)?.verified_at, d).toBe("2026-12-15");
+      const host = d === "sbi.bank.in" || d === "pnb.bank.in" ? d : `www.${d}`;
+      const r = checkLookalike([inp({ value: `https://${host}/` })], "", at)[0];
+      expect(r.source?.validation.failures ?? [], d).not.toContain("ROW_UNSOURCED");
+      expect(r.source?.validation.failures ?? [], d).not.toContain("HASH_MISMATCH");
+    }
+    expect(rows.find((r) => r.domain === "pnb.bank.in")?.alias_of).toBe("pnbindia.in");
+    // pnbindia.bank.in is not PNB's domain (pnb.bank.in is): no row for it.
+    expect(rows.some((r) => r.domain === "pnbindia.bank.in")).toBe(false);
+    // Bank of Baroda timed out in the owner's check (bankofbaroda.in and bankofbaroda.bank.in): untouched.
+    expect(rows.some((r) => /baroda/.test(r.domain) && r.domain.endsWith(".bank.in"))).toBe(false);
+    expect(rows.filter((r) => /baroda/.test(r.domain))).toEqual([
+      { brand: "Bank of Baroda", domain: "bankofbaroda.in", source_url: "https://www.bankofbaroda.in/", verified_at: "2026-12-15" },
+    ]);
   });
   it("every alias_of names a main (non-alias) row of the same brand", () => {
     const rows = brandFile.rows as { brand: string; domain: string; alias_of?: string }[];

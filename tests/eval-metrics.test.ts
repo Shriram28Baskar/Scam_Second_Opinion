@@ -1,6 +1,6 @@
 // §12.2 metric definitions, on hand-built outcomes.
 import { describe, expect, it } from "vitest";
-import { headline, percentile, rate, reliabilityTable, type Row } from "../lib/eval/metrics";
+import { benignAlarmCauses, headline, percentile, rate, reliabilityTable, type Row } from "../lib/eval/metrics";
 
 const row = (over: Partial<Row>): Row => ({
   id: "x", set: "scam", label: "scam", scamType: "kyc_block", lang: "en", inputType: "text", partition: "test", confirmed: true,
@@ -51,5 +51,35 @@ describe("metrics", () => {
     const t = reliabilityTable([{ confidence: 0.95, correct: true }, { confidence: 0.96, correct: false }, { confidence: 0.3, correct: true }]);
     expect(t.find((b) => b.bin === "[0.95, 1.00]")).toMatchObject({ n: 2, accuracy: 0.5 });
     expect(t.find((b) => b.bin === "[0.00, 0.50)")).toMatchObject({ n: 1, accuracy: 1 });
+  });
+});
+
+describe("benignAlarmCauses (why each benign item raised an alarm under (d))", () => {
+  type V = "SCAM" | "LIKELY_SCAM" | "CANT_VERIFY" | "NO_SIGNS_FOUND";
+  const b = (id: string, d: V, over: Partial<Row> = {}) =>
+    row({ id, set: "benign", label: "benign", scamType: null, verdicts: { a: null, b: null, c: null, d, d0: null }, ...over });
+  const cov = (...checks: string[]) => ({ floorVerdict: "CANT_VERIFY" as const, floorReasons: ["COVERAGE_INCOMPLETE"], modelAdjusted: "NO_SIGNS_FOUND" as const, incomplete: checks.map((c) => ({ checkId: c, reason: "ERROR" })) });
+  it("classifies each alarm once, in priority order, and ignores non-alarms, scams and errors", () => {
+    const rows = [
+      b("reg", "CANT_VERIFY", cov("rbi_alert_list")),
+      b("reg2", "CANT_VERIFY", cov("rbi_alert_list", "sebi_register")),
+      b("mixed", "CANT_VERIFY", cov("rbi_alert_list", "tactic_analysis")),
+      b("contra", "CANT_VERIFY", { floorVerdict: "CANT_VERIFY", floorReasons: ["CONTRADICTION:x"], modelAdjusted: "NO_SIGNS_FOUND" }),
+      b("model", "LIKELY_SCAM", { floorVerdict: "CANT_VERIFY", floorReasons: ["COVERAGE_INCOMPLETE"], modelAdjusted: "LIKELY_SCAM", incomplete: [{ checkId: "rbi_alert_list", reason: "ERROR" }] }),
+      b("floor", "LIKELY_SCAM", { floorVerdict: "LIKELY_SCAM", floorReasons: ["EVIDENCE:OTP"], modelAdjusted: "LIKELY_SCAM" }),
+      b("ok", "NO_SIGNS_FOUND"),
+      b("err", "CANT_VERIFY", { verdicts: { a: null, b: null, c: null, d: null, d0: null } }),
+      row({ id: "scam", verdicts: { a: null, b: null, c: null, d: "CANT_VERIFY", d0: null }, ...cov("rbi_alert_list") }),
+    ];
+    const c = benignAlarmCauses(rows);
+    expect(c.alarms).toBe(6);
+    expect(c.benign).toBe(7);
+    expect(c.registryGapOnly).toEqual(["reg", "reg2"]);
+    expect(c.otherCoverageOnly).toEqual(["mixed"]);
+    expect(c.otherCoverageChecks).toEqual([["rbi_alert_list", 1], ["tactic_analysis", 1]]);
+    expect(c.contradictionOnly).toEqual(["contra"]);
+    expect(c.modelRaised).toEqual(["model"]);
+    expect(c.floorEvidence).toEqual(["floor"]);
+    expect(c.other).toEqual([]);
   });
 });

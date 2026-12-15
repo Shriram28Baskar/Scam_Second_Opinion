@@ -4,6 +4,8 @@
 //   2. every item through the ablation configs (lib/eval/run.ts), sequentially, with the eval-only cache
 //      (eval/.cache/<namespace>), a concurrency cap of 2 provider calls and 429 backoff;
 //   3. eval/report.md: headline metrics on the test partition with confirmed labels only.
+// Registry checks read the snapshots pinned in eval/registry (npm run eval:pin-registry, read-only export of the
+// hosted active snapshots; §12.1a.5); the run itself never touches the database.
 // Other modes:
 //   npm run eval -- --review-sheet                    write eval/review/review-sheet.csv (pending labels)
 //   npm run eval -- --apply-review <csv> --reviewer owner   copy the owner's answers into the dataset
@@ -16,12 +18,12 @@ import { parseEnv } from "../lib/env";
 import { leakageChecks, sourceText, splitHash, type EvalItem } from "../lib/eval/dataset";
 import { CachingEmbedder, CachingProvider, CachingSttEngine } from "../lib/eval/cache";
 import { DATASET_DIR, loadEval } from "../lib/eval/load";
-import { caught, groupRates, headline, headlineRows, percentile, provenance, rate, rateOf, reliabilityTable, strict, type Cfg, type Row } from "../lib/eval/metrics";
+import { benignAlarmCauses, caught, groupRates, headline, headlineRows, percentile, provenance, rate, rateOf, reliabilityTable, strict, type Cfg, type Row } from "../lib/eval/metrics";
 import { applyReview, parseCsv, reviewSheet, toCsv } from "../lib/eval/review";
 import { BASELINE_PROMPT_VERSION, runItem, type ItemOutcome } from "../lib/eval/run";
 import { GeminiEmbedder } from "../lib/llm/embed";
 import { isSourceVerified } from "../lib/pipeline/checks/common";
-import { EMPTY_REGISTRY_STORE } from "../lib/pipeline/checks/registry";
+import { loadPinnedRegistry, PINNED_REGISTRY_DIR } from "../lib/eval/registry";
 import { FUSION_VERSION } from "../lib/pipeline/fuse";
 import { clearTacticCache } from "../lib/pipeline/tactics";
 import { MemoryScriptMatcher, decodeVector } from "../lib/scripts/matcher";
@@ -69,6 +71,9 @@ if (values["apply-review"]) {
 if (!ev.lock) fail("eval/dataset/split.lock.json is missing: freeze the split before any run (§12.1a.2)");
 const violations = leakageChecks({ items: ev.items, library: ev.library, split: ev.split, lock: ev.lock! });
 if (violations.length) fail(`leakage pre-checks failed (§12.1a):\n  ${violations.join("\n  ")}`);
+const pinned = loadPinnedRegistry(join(root, PINNED_REGISTRY_DIR));
+if (pinned.errors.length) fail(`pinned registry snapshots invalid (${PINNED_REGISTRY_DIR}; re-run npm run eval:pin-registry):\n  ${pinned.errors.join("\n  ")}`);
+console.log(`eval: registry snapshots pinned: ${pinned.files.map((f) => `${f.registry} ${f.snapshot.id.slice(0, 8)} (${f.row_count})`).join(", ") || "none"}${pinned.missing.length ? `; not pinned: ${pinned.missing.join(", ")}` : ""}`);
 console.log(`eval: leakage pre-checks passed (${ev.items.length} items, ${ev.library.length} library rows, split ${splitHash(ev.split).slice(0, 12)})`);
 
 // ---------------------------------------------------------------- 2. run
@@ -96,7 +101,7 @@ for (const [n, it] of todo.entries()) {
   let o: ItemOutcome;
   try {
     o = await runItem(it, byId, {
-      providers, visionProviders: vision, scripts, registry: EMPTY_REGISTRY_STORE, fetch: (i, init) => fetch(i, init), hop: safeHop,
+      providers, visionProviders: vision, scripts, registry: pinned.store, fetch: (i, init) => fetch(i, init), hop: safeHop,
       safeBrowsingKey: env.SAFE_BROWSING_API_KEY, readImage: (p) => new Uint8Array(readFileSync(join(root, DATASET_DIR, p))),
       sttEngines: stt, readAudio: (p) => new Uint8Array(readFileSync(join(root, DATASET_DIR, p))),
     });
@@ -152,7 +157,7 @@ p(`- Items: ${todo.length} (test ${test.length}, tune ${rows.length - test.lengt
 p(`- Split: \`eval/dataset/split.json\` sha256 ${splitHash(ev.split)} (frozen ${ev.lock!.frozen_at}, ${ev.lock!.changes.length} logged changes). Proportion: ${ev.split.proportion}`);
 p(`- Leakage pre-checks (§12.1a): passed. Script library ${COMPILED_LIBRARY.libraryVersion} (${ev.library.length} rows, ${COMPILED_LIBRARY.embeddingModel}); no eval source group is in the library.`);
 p(`- Versions: pipeline ${versions?.pipelineVersion ?? "n/a"}, fusion ${FUSION_VERSION}, prompt ${versions?.promptVersion ?? "n/a"}, baseline prompt ${BASELINE_PROMPT_VERSION}, LLM ${versions?.llm ? `${versions.llm.provider}/${versions.llm.modelId}` : "n/a"}, embeddings ${env.GEMINI_EMBED_MODEL}.`);
-p(`- Registry snapshots: **none**: the eval uses an empty registry store (it is not wired to the hosted SEBI/RBI snapshots, live since 2026-12-14), so those checks end in ERROR and coverage is incomplete. Source verification in \`data/registries/sources.json\`: ${["sebi_register", "rbi_alert_list"].map((id) => `\`${id}\` ${isSourceVerified(id) ? "verified" : "unverified (C8: even when wired, its NO_MATCH would be untrusted)"}`).join(", ")}. URL checks (redirects, RDAP, Safe Browsing) ran live.`);
+p(`- Registry snapshots (pinned in \`${PINNED_REGISTRY_DIR}\`, a read-only export of the hosted active snapshots; §12.1a.5): ${pinned.files.map((f) => `\`${f.registry}\` ${f.snapshot.id} (${f.row_count} rows, as of ${f.snapshot.publisher_as_of ?? f.snapshot.last_retrieved_at}, exported ${f.exported_at.slice(0, 10)}, rows sha256 ${f.rows_sha256.slice(0, 12)})`).join("; ") || "**none**"}.${pinned.missing.length ? ` **Not pinned** (checks end in ERROR, coverage incomplete): ${pinned.missing.join(", ")}.` : ""} Source verification in \`data/registries/sources.json\`: ${["sebi_register", "rbi_alert_list"].map((id) => `\`${id}\` ${isSourceVerified(id) ? "verified" : "unverified (C8: even when wired, its NO_MATCH would be untrusted)"}`).join(", ")}. URL checks (redirects, RDAP, Safe Browsing) ran live.`);
 const st = stats();
 p(`- LLM cache namespace \`${NAMESPACE}\` (eval/.cache, never the dev/prod cache): ${st.hits} hits, ${st.misses} misses, ${st.errors} provider errors (${Object.entries([...providers, ...vision].reduce((m, p) => { for (const [k, n] of Object.entries(p.errorCodes)) m[k] = (m[k] ?? 0) + n; return m; }, {} as Record<string, number>)).map(([k, n]) => `${k} ${n}`).join(", ") || "none"}; a failed provider falls back to the next), ${Math.round(st.backoffMs / 1000)} s of 429 backoff. Embedding cache: ${embedder.stats.hits} hits, ${embedder.stats.misses} misses.`);
 const dead = [...providers, ...vision].filter((x) => x.exhausted).map((x) => x.modelId);
@@ -214,14 +219,29 @@ const benignAll = [...H.filter((r) => r.label === "benign"), ...pb];
 const linked = benignAll.filter((r) => /https?:\/\//.test(sourceText(byId.get(r.id)!, byId) ?? ""));
 const linkedNsf = linked.filter((r) => r.verdicts.d === "NO_SIGNS_FOUND").length;
 const linkedAlarms = linked.filter((r) => r.verdicts.d !== "NO_SIGNS_FOUND");
-const rbiErrorOnly = linkedAlarms.filter((r) => r.incomplete.length > 0 && r.incomplete.every((i) => i.checkId === "rbi_alert_list" && i.reason === "ERROR")).length;
+const rbiErrorOnly = linkedAlarms.filter((r) => r.incomplete.length > 0 && r.incomplete.every((i) => i.checkId === "rbi_alert_list")).length;
 const unverifiedUrl = ["brand_domains", "safe_browsing", "rbi_alert_list"].filter((id) => !isSourceVerified(id));
-p(`**Benign messages with links (§6.3a.3/5 effect, reported as asked):** ${linked.length} benign test items contain a URL; ${linkedNsf} of them got NO_SIGNS_FOUND under (d), ${linkedAlarms.length} raised an alarm. ${unverifiedUrl.length ? `\`${unverifiedUrl.join("`, `")}\` ${unverifiedUrl.length > 1 ? "are" : "is"} unverified in \`data/registries/sources.json\`, so ${unverifiedUrl.length > 1 ? "their" : "its"} NO_MATCH is untrusted (C8) and coverage stays incomplete.` : "The URL sources are verified, so their NO_MATCH counts."} The eval's registry store is empty, so \`rbi_alert_list\` ends in ERROR on every link: ${rbiErrorOnly} of these ${linkedAlarms.length} alarms have that ERROR as their only gap in coverage. Benign alarms without a link: ${benignAll.filter((r) => !linked.includes(r) && r.verdicts.d !== "NO_SIGNS_FOUND").length}/${benignAll.length - linked.length}.`);
+p(`**Benign messages with links (§6.3a.3/5 effect, reported as asked):** ${linked.length} benign test items contain a URL; ${linkedNsf} of them got NO_SIGNS_FOUND under (d), ${linkedAlarms.length} raised an alarm. ${unverifiedUrl.length ? `\`${unverifiedUrl.join("`, `")}\` ${unverifiedUrl.length > 1 ? "are" : "is"} unverified in \`data/registries/sources.json\`, so ${unverifiedUrl.length > 1 ? "their" : "its"} NO_MATCH is untrusted (C8) and coverage stays incomplete.` : "The URL sources are verified, so their NO_MATCH counts."} ${rbiErrorOnly} of these ${linkedAlarms.length} alarms have \`rbi_alert_list\` as their only gap in coverage. Benign alarms without a link: ${benignAll.filter((r) => !linked.includes(r) && r.verdicts.d !== "NO_SIGNS_FOUND").length}/${benignAll.length - linked.length}.`);
 p();
 p("## Provenance metrics (§12.2; full system, all test items)");
 const pv = provenance(test);
 p(`- Incomplete coverage: ${rate(pv.incompleteCoverage)}. Top check/reason pairs: ${pv.perCheck.slice(0, 10).map(([k, n]) => `\`${k}\` ${n}`).join(", ") || "none"}.`);
 p(`- Benign alarms: ${pv.benignAlarms}; attributable only to incomplete coverage: ${pv.alarmsFromCoverageOnly}; only to contradictions: ${pv.alarmsFromContradictionOnly}.`);
+p();
+// Headline benign set (test, confirmed): why each false alarm happened. A registry-only gap is a missing or failed
+// snapshot read, not a judgement about the message; with every registry pinned it should be 0.
+const bc = benignAlarmCauses(H);
+const ids = (xs: string[]) => (xs.length ? ` (${xs.join(", ")})` : "");
+p(`**Why benign messages raised an alarm (headline set, full system (d)): ${bc.alarms} of ${bc.benign}.** Each alarm counted once:`);
+p();
+p("| Cause | Alarms |");
+p("|---|---|");
+p(`| Coverage gap in registry checks only (\`sebi_register\` / \`rbi_alert_list\`: no snapshot or store error) | ${bc.registryGapOnly.length}${ids(bc.registryGapOnly)} |`);
+p(`| Other coverage gaps (model saw no signs): ${bc.otherCoverageChecks.map(([k, n]) => `\`${k}\` ${n}`).join(", ") || "-"} | ${bc.otherCoverageOnly.length}${ids(bc.otherCoverageOnly)} |`);
+p(`| Contradictions only | ${bc.contradictionOnly.length}${ids(bc.contradictionOnly)} |`);
+p(`| Model raised the verdict above FLOOR | ${bc.modelRaised.length}${ids(bc.modelRaised)} |`);
+p(`| FLOOR's own evidence | ${bc.floorEvidence.length}${ids(bc.floorEvidence)} |`);
+p(`| Other | ${bc.other.length}${ids(bc.other)} |`);
 p(`- Confirm-question rate per input type: ${pv.confirmByType.map(([k, r]) => `${k} ${rate(r)}`).join(", ")}.`);
 p(`- HARD evidence capped below HARD (SCAM avoided by a cap): ${pv.capAvoidedScam.k} items (SCAM verdicts: ${pv.capAvoidedScam.scamVerdicts}); cap reasons: ${pv.capReasons.map(([k, n]) => `${k} ${n}`).join(", ") || "none"}.`);
 p(`- Hard false alarms caused by misread values (must be 0 by C3): ${pv.hardFalseAlarmsFromMisread}.`);
@@ -266,7 +286,7 @@ p();
 p("## Not covered");
 p("- Voice notes are synthetic: Sarvam Bulbul TTS renders of eval texts (scripts/render-voice.mts), one clean studio voice per language, no background noise, no real callers. Real recordings would be harder.");
 p("- Screenshots are System.Drawing renders of a WhatsApp-like chat (no real-device photos of screens).");
-p("- SEBI-number misread items with real registration numbers: the eval loads no SEBI snapshot (empty registry store), so they were not built.");
+p("- SEBI-number misread items with real registration numbers: not built yet (the SEBI snapshots are now pinned, so they can be).");
 p("- Time to guardian alert (needs the guardian loop with real channels).");
 writeFileSync(join(root, "eval/report.md"), L.join("\n") + "\n");
 console.log(`eval: wrote eval/report.md (headline n=${H.length}; recall ${rate(hd.recall)}; FA/100 ${hd.falseAlarmsPer100 === null ? "n/a" : f1(hd.falseAlarmsPer100)})`);

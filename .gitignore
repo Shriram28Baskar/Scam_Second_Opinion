@@ -56,3 +56,6 @@ supabase/.temp/
 # Playwright (npm run test:e2e)
 /test-results/
 /playwright-report/
+
+# Vercel CLI project link (vercel link)
+.vercel/

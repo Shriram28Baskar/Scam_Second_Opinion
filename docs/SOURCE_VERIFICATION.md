@@ -29,9 +29,25 @@ in `data/manifest.json`; a changed file without a new manifest makes its checks 
   RBI's `.bank.in` domains (SBI → `sbi.bank.in`, also `onlinesbi.sbi.bank.in`; HDFC → `hdfc.bank.in`; ICICI →
   `icici.bank.in`; Axis → `axis.bank.in`; Kotak → `kotak.bank.in`; Canara → `canarabank.bank.in`), and `bank.in` was
   not a known suffix, so those official sites were flagged as look-alikes. Fixed 2026-12-15 (`lookalike-1.1.0`):
-  `bank.in` is a multi-label suffix, and the six `.bank.in` domains are alias rows (`alias_of`). **Owner to confirm
-  the six alias rows** (set their `verified_at`); until then only a link to one of those six sites is untrusted.
-  PNB and Bank of Baroda did not answer from the dev network, so no `.bank.in` row was added for them.
+  `bank.in` is a multi-label suffix, and the six `.bank.in` domains are alias rows (`alias_of`). PNB's
+  `pnb.bank.in` was added later the same day as a seventh alias row (below).
+- `brand_domains` `.bank.in` alias rows: **VERIFIED by the owner, 2026-12-15** (each alias row's `verified_at`
+  set). Live redirect checks:
+  `https://sbi.co.in/` → `https://sbi.bank.in/…`;
+  `https://www.hdfcbank.com/` → 200 `https://www.hdfc.bank.in/`;
+  `https://www.icicibank.com/` → 200 `https://www.icici.bank.in/`;
+  `https://www.axisbank.com/` → 200 `https://www.axis.bank.in/`;
+  `https://www.kotak.com/` → 200 `https://www.kotak.bank.in/en/home.html`;
+  `https://canarabank.com/` → 200 `https://www.canarabank.bank.in/`.
+- `brand_domains` PNB alias row `pnb.bank.in` (`alias_of: "pnbindia.in"`): **VERIFIED by the owner, 2026-12-15**.
+  `pnbindia.in` timed out, so this was checked directly: `https://pnb.bank.in/` → 200, title "Personal Banking |
+  Corporate Banking | Netbanking Services| Bank | PNB". PNB's `.bank.in` domain is `pnb.bank.in`, not
+  `pnbindia.bank.in` (no row for that name).
+- Bank of Baroda (`bankofbaroda.in`): its row is unchanged and no `.bank.in` row exists for it;
+  `https://bankofbaroda.bank.in/` timed out in the owner's check too. **Open risk:** if Bank of Baroda has moved
+  to `.bank.in`, its official site would be flagged as a look-alike today (`bankofbaroda.bank.in` contains the
+  brand token, `brand_token` match, checked 2026-12-15). Recheck from another network and add an alias row if it
+  answers.
 
 
 Today no message containing a link can ever be NO_SIGNS_FOUND, and a real Safe Browsing hit gives only CAN'T VERIFY.

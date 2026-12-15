@@ -17,6 +17,7 @@
     "telegram:webhook": "node --env-file-if-exists=.env.local --import ./scripts/ts-hooks.mjs scripts/telegram-set-webhook.mts",
     "voice:smoke": "node --env-file-if-exists=.env.local --import ./scripts/ts-hooks.mjs scripts/voice-smoke.mts",
     "eval": "node --env-file-if-exists=.env.local --import ./scripts/ts-hooks.mjs scripts/eval.mts",
+    "eval:pin-registry": "node --env-file-if-exists=.env.local --import ./scripts/ts-hooks.mjs scripts/pin-eval-registry.mts",
     "eval:voice": "node --env-file-if-exists=.env.local --import ./scripts/ts-hooks.mjs scripts/render-voice.mts",
     "scripts:embed": "node --env-file-if-exists=.env.local --import ./scripts/ts-hooks.mjs scripts/embed-scripts.mts",
     "check": "npm run typecheck && npm run lint && npm run test && npm run test:db && npm run build"

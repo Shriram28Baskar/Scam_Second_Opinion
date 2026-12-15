@@ -94,12 +94,15 @@ export function reliabilityTable(xs: { confidence: number; correct: boolean }[])
 }
 
 /** Provenance metrics (§12.2) for a set of rows under the full system (d). */
+/** The alarm comes only from incomplete coverage: FLOOR is CANT_VERIFY for that reason alone and the model saw no signs. */
+const onlyCoverage = (r: Row) => r.floorVerdict === "CANT_VERIFY" && (r.floorReasons ?? []).length > 0 && (r.floorReasons ?? []).every((x) => x.startsWith("COVERAGE_INCOMPLETE")) && r.modelAdjusted === "NO_SIGNS_FOUND";
+const onlyContradiction = (r: Row) => r.floorVerdict === "CANT_VERIFY" && (r.floorReasons ?? []).length > 0 && (r.floorReasons ?? []).every((x) => x.startsWith("CONTRADICTION")) && r.modelAdjusted === "NO_SIGNS_FOUND";
+const REGISTRY_CHECKS = new Set(["sebi_register", "rbi_alert_list"]);
+
 export function provenance(rows: Row[]) {
   const withD = rows.filter((r) => r.verdicts.d !== null);
   const benign = withD.filter((r) => r.label === "benign");
   const alarms = benign.filter((r) => caught(r.verdicts.d!));
-  const onlyCoverage = (r: Row) => r.floorVerdict === "CANT_VERIFY" && (r.floorReasons ?? []).length > 0 && (r.floorReasons ?? []).every((x) => x.startsWith("COVERAGE_INCOMPLETE")) && r.modelAdjusted === "NO_SIGNS_FOUND";
-  const onlyContradiction = (r: Row) => r.floorVerdict === "CANT_VERIFY" && (r.floorReasons ?? []).length > 0 && (r.floorReasons ?? []).every((x) => x.startsWith("CONTRADICTION")) && r.modelAdjusted === "NO_SIGNS_FOUND";
   const perCheck = new Map<string, number>();
   for (const r of withD) for (const k of new Set(r.incomplete.map((i) => `${i.checkId}:${i.reason}`))) perCheck.set(k, (perCheck.get(k) ?? 0) + 1);
   const raised = withD.filter((r) => r.modelAdjusted && r.floorVerdict && ORDER[r.modelAdjusted] > ORDER[r.floorVerdict]);
@@ -122,4 +125,29 @@ export function provenance(rows: Row[]) {
     modelAboveFloor: { total: raised.length, correctRaises: raised.filter((r) => r.label === "scam").length, falseAlarms: raised.filter((r) => r.label === "benign").length, of: withD.length },
     sebiClaimWithoutNumberOnBenign: { k: benign.filter((r) => r.sebiClaimWithoutNumber).length, n: benign.length },
   };
+}
+
+/**
+ * Why each benign item raised an alarm under one config (default (d)); each alarm is counted once, first match wins:
+ * coverage gaps that are all registry checks (sebi_register / rbi_alert_list: no snapshot or store error), other
+ * coverage gaps, contradictions, the model raising the verdict above FLOOR, FLOOR's own evidence, anything else.
+ * Ids are returned so the report can name them. Errors (null verdict) and scam-labelled rows are ignored.
+ */
+export function benignAlarmCauses(rows: Row[], cfg: Cfg = "d") {
+  const benign = rows.filter((r) => r.label === "benign" && r.verdicts[cfg] !== null);
+  const alarms = benign.filter((r) => caught(r.verdicts[cfg]!));
+  const out = { benign: benign.length, alarms: alarms.length, registryGapOnly: [] as string[], otherCoverageOnly: [] as string[], otherCoverageChecks: [] as [string, number][], contradictionOnly: [] as string[], modelRaised: [] as string[], floorEvidence: [] as string[], other: [] as string[] };
+  const checks = new Map<string, number>();
+  for (const r of alarms) {
+    if (onlyCoverage(r) && r.incomplete.length > 0 && r.incomplete.every((i) => REGISTRY_CHECKS.has(i.checkId))) out.registryGapOnly.push(r.id);
+    else if (onlyCoverage(r)) {
+      out.otherCoverageOnly.push(r.id);
+      for (const c of new Set(r.incomplete.map((i) => i.checkId))) checks.set(c, (checks.get(c) ?? 0) + 1);
+    } else if (onlyContradiction(r)) out.contradictionOnly.push(r.id);
+    else if (r.modelAdjusted && r.floorVerdict && ORDER[r.modelAdjusted] > ORDER[r.floorVerdict]) out.modelRaised.push(r.id);
+    else if (r.floorVerdict && caught(r.floorVerdict)) out.floorEvidence.push(r.id);
+    else out.other.push(r.id);
+  }
+  out.otherCoverageChecks = [...checks.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return out;
 }

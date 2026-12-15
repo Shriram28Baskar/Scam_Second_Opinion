@@ -21,13 +21,25 @@ export class RegistryStoreError extends Error {
   }
 }
 
-interface SnapshotRow {
+export interface SnapshotRow {
   id: string;
   registry: RegistryId;
   source_url: string;
   publisher_as_of: string | null;
   last_retrieved_at: string;
   validated_extractor_version: string | null;
+}
+
+/** A registry_snapshots row as the checks see it. Shared with the eval's pinned store (lib/eval/registry.ts). */
+export function snapshotFromRow(row: SnapshotRow): RegistrySnapshot {
+  return {
+    id: row.id,
+    registry: row.registry,
+    sourceUrl: row.source_url,
+    // §6.3a.3: asOf = publisher_as_of ?? last_retrieved_at. A bare date is the start of that day (UTC).
+    asOf: row.publisher_as_of ? `${row.publisher_as_of}T00:00:00.000Z` : new Date(row.last_retrieved_at).toISOString(),
+    validatedExtractorVersion: row.validated_extractor_version ?? undefined,
+  };
 }
 
 export class SupabaseRegistryStore implements RegistryStore {
@@ -52,16 +64,7 @@ export class SupabaseRegistryStore implements RegistryStore {
     if (error || !Array.isArray(data)) throw new RegistryStoreError("activeSnapshot");
     if (data.length > 1) throw new RegistryStoreError("activeSnapshot: more than one active snapshot"); // the unique index forbids this
     const row = data[0] as SnapshotRow | undefined;
-    const snap: RegistrySnapshot | null = row
-      ? {
-          id: row.id,
-          registry: row.registry,
-          sourceUrl: row.source_url,
-          // §6.3a.3: asOf = publisher_as_of ?? last_retrieved_at. A bare date is the start of that day (UTC).
-          asOf: row.publisher_as_of ? `${row.publisher_as_of}T00:00:00.000Z` : new Date(row.last_retrieved_at).toISOString(),
-          validatedExtractorVersion: row.validated_extractor_version ?? undefined,
-        }
-      : null;
+    const snap: RegistrySnapshot | null = row ? snapshotFromRow(row) : null;
     this.cache.set(registry, { at: this.now(), snap });
     return snap;
   }
