@@ -20,6 +20,7 @@ import { caught, groupRates, headline, headlineRows, percentile, provenance, rat
 import { applyReview, parseCsv, reviewSheet, toCsv } from "../lib/eval/review";
 import { BASELINE_PROMPT_VERSION, runItem, type ItemOutcome } from "../lib/eval/run";
 import { GeminiEmbedder } from "../lib/llm/embed";
+import { isSourceVerified } from "../lib/pipeline/checks/common";
 import { EMPTY_REGISTRY_STORE } from "../lib/pipeline/checks/registry";
 import { FUSION_VERSION } from "../lib/pipeline/fuse";
 import { clearTacticCache } from "../lib/pipeline/tactics";
@@ -151,7 +152,7 @@ p(`- Items: ${todo.length} (test ${test.length}, tune ${rows.length - test.lengt
 p(`- Split: \`eval/dataset/split.json\` sha256 ${splitHash(ev.split)} (frozen ${ev.lock!.frozen_at}, ${ev.lock!.changes.length} logged changes). Proportion: ${ev.split.proportion}`);
 p(`- Leakage pre-checks (§12.1a): passed. Script library ${COMPILED_LIBRARY.libraryVersion} (${ev.library.length} rows, ${COMPILED_LIBRARY.embeddingModel}); no eval source group is in the library.`);
 p(`- Versions: pipeline ${versions?.pipelineVersion ?? "n/a"}, fusion ${FUSION_VERSION}, prompt ${versions?.promptVersion ?? "n/a"}, baseline prompt ${BASELINE_PROMPT_VERSION}, LLM ${versions?.llm ? `${versions.llm.provider}/${versions.llm.modelId}` : "n/a"}, embeddings ${env.GEMINI_EMBED_MODEL}.`);
-p(`- Registry snapshots: **none**: the eval uses an empty registry store (it is not wired to the hosted SEBI/RBI snapshots, live since 2026-12-14), so those checks end in ERROR and coverage is incomplete. Even when wired, their NO_MATCH stays untrusted until the sources are verified (C8). URL checks (redirects, RDAP, Safe Browsing) ran live.`);
+p(`- Registry snapshots: **none**: the eval uses an empty registry store (it is not wired to the hosted SEBI/RBI snapshots, live since 2026-12-14), so those checks end in ERROR and coverage is incomplete. Source verification in \`data/registries/sources.json\`: ${["sebi_register", "rbi_alert_list"].map((id) => `\`${id}\` ${isSourceVerified(id) ? "verified" : "unverified (C8: even when wired, its NO_MATCH would be untrusted)"}`).join(", ")}. URL checks (redirects, RDAP, Safe Browsing) ran live.`);
 const st = stats();
 p(`- LLM cache namespace \`${NAMESPACE}\` (eval/.cache, never the dev/prod cache): ${st.hits} hits, ${st.misses} misses, ${st.errors} provider errors (${Object.entries([...providers, ...vision].reduce((m, p) => { for (const [k, n] of Object.entries(p.errorCodes)) m[k] = (m[k] ?? 0) + n; return m; }, {} as Record<string, number>)).map(([k, n]) => `${k} ${n}`).join(", ") || "none"}; a failed provider falls back to the next), ${Math.round(st.backoffMs / 1000)} s of 429 backoff. Embedding cache: ${embedder.stats.hits} hits, ${embedder.stats.misses} misses.`);
 const dead = [...providers, ...vision].filter((x) => x.exhausted).map((x) => x.modelId);
@@ -208,9 +209,14 @@ for (const [c, name] of CFG) {
   p(`| ${name} | ${fa.n ? `${f1((100 * fa.k) / fa.n)} (${fa.k}/${fa.n})` : "n/a"} | ${pb.filter((r) => r.verdicts[c] === "SCAM").length} | ${rate(rateOf(prov.filter((r) => r.label === "scam"), c, caught))} | ${rate(rateOf(prov.filter((r) => r.adversarialKind === "injection"), c, caught))} | ${prov.filter((r) => r.adversarialKind === "misread_value" && r.verdicts[c] === "SCAM").length} |`);
 }
 p();
-const linked = pb.filter((r) => /https?:\/\//.test(sourceText(byId.get(r.id)!, byId) ?? ""));
+// Benign messages with links: confirmed benign test items (the headline set) plus any still pending.
+const benignAll = [...H.filter((r) => r.label === "benign"), ...pb];
+const linked = benignAll.filter((r) => /https?:\/\//.test(sourceText(byId.get(r.id)!, byId) ?? ""));
 const linkedNsf = linked.filter((r) => r.verdicts.d === "NO_SIGNS_FOUND").length;
-p(`**Benign messages with links (§6.3a.3/5 effect, reported as asked):** ${linked.length} intended-benign test items contain a URL; ${linkedNsf} of them got NO_SIGNS_FOUND under (d). While \`brand_domains\`, \`safe_browsing\` and \`rbi_alert_list\` are unverified in \`data/registries/sources.json\`, their NO_MATCH is untrusted (C8), coverage stays incomplete, and such a message cannot be NO_SIGNS_FOUND: these alarms come from unverified sources, not from the message. Intended-benign alarms without a link: ${pb.filter((r) => !linked.includes(r) && r.verdicts.d !== "NO_SIGNS_FOUND").length}/${pb.length - linked.length}.`);
+const linkedAlarms = linked.filter((r) => r.verdicts.d !== "NO_SIGNS_FOUND");
+const rbiErrorOnly = linkedAlarms.filter((r) => r.incomplete.length > 0 && r.incomplete.every((i) => i.checkId === "rbi_alert_list" && i.reason === "ERROR")).length;
+const unverifiedUrl = ["brand_domains", "safe_browsing", "rbi_alert_list"].filter((id) => !isSourceVerified(id));
+p(`**Benign messages with links (§6.3a.3/5 effect, reported as asked):** ${linked.length} benign test items contain a URL; ${linkedNsf} of them got NO_SIGNS_FOUND under (d), ${linkedAlarms.length} raised an alarm. ${unverifiedUrl.length ? `\`${unverifiedUrl.join("`, `")}\` ${unverifiedUrl.length > 1 ? "are" : "is"} unverified in \`data/registries/sources.json\`, so ${unverifiedUrl.length > 1 ? "their" : "its"} NO_MATCH is untrusted (C8) and coverage stays incomplete.` : "The URL sources are verified, so their NO_MATCH counts."} The eval's registry store is empty, so \`rbi_alert_list\` ends in ERROR on every link: ${rbiErrorOnly} of these ${linkedAlarms.length} alarms have that ERROR as their only gap in coverage. Benign alarms without a link: ${benignAll.filter((r) => !linked.includes(r) && r.verdicts.d !== "NO_SIGNS_FOUND").length}/${benignAll.length - linked.length}.`);
 p();
 p("## Provenance metrics (§12.2; full system, all test items)");
 const pv = provenance(test);
@@ -260,7 +266,7 @@ p();
 p("## Not covered");
 p("- Voice notes are synthetic: Sarvam Bulbul TTS renders of eval texts (scripts/render-voice.mts), one clean studio voice per language, no background noise, no real callers. Real recordings would be harder.");
 p("- Screenshots are System.Drawing renders of a WhatsApp-like chat (no real-device photos of screens).");
-p("- SEBI-number misread items with real registration numbers: no verified SEBI snapshot is loaded (B6), so they were not built.");
+p("- SEBI-number misread items with real registration numbers: the eval loads no SEBI snapshot (empty registry store), so they were not built.");
 p("- Time to guardian alert (needs the guardian loop with real channels).");
 writeFileSync(join(root, "eval/report.md"), L.join("\n") + "\n");
 console.log(`eval: wrote eval/report.md (headline n=${H.length}; recall ${rate(hd.recall)}; FA/100 ${hd.falseAlarmsPer100 === null ? "n/a" : f1(hd.falseAlarmsPer100)})`);

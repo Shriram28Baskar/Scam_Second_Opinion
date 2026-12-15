@@ -8,9 +8,11 @@ import { brandLabel, levenshtein, registrableDomain, skeleton, toUnicodeHost } f
 import type { CheckResult, InputValue, ValidationFailure } from "../types";
 import { curatedHashOk, makeEvidence, result, sourceEntry, sourceRef } from "./common";
 
-export const LOOKALIKE_VERSION = "lookalike-1.0.0";
+export const LOOKALIKE_VERSION = "lookalike-1.1.0"; // 1.1.0: .bank.in suffix and alias rows
 
-type Row = { brand: string; domain: string; source_url: string | null; verified_at: string | null };
+// alias_of: another official domain of a brand that already has a main row. It counts as official, but adds no
+// brand token of its own (a short label such as "icici" would start flagging other ICICI-group companies).
+type Row = { brand: string; domain: string; source_url: string | null; verified_at: string | null; alias_of?: string };
 const ROWS = brandFile.rows as Row[];
 const HASH_OK = curatedHashOk("data/registries/brand_domains.json", brandFile);
 const OFFICIAL = new Map(ROWS.map((r) => [registrableDomain(r.domain), r]));
@@ -40,6 +42,7 @@ export function findLookalike(host: string): LookalikeMatch | null {
   const unicodeLabel = brandLabel(registrableDomain(toUnicodeHost(host)));
   const tokens = host.split(/[.-]/).filter(Boolean);
   for (const row of ROWS) {
+    if (row.alias_of) continue;
     const brand = brandLabel(registrableDomain(row.domain));
     if (tokens.includes(brand) || (brand.length >= 5 && host.replace(/[.-]/g, "").includes(brand))) {
       return { row, method: "brand_token" };
@@ -65,8 +68,10 @@ export function checkLookalike(urls: InputValue[], text: string, checkedAt: stri
     const match = findLookalike(host);
     const failures: ValidationFailure[] = [];
     if (!HASH_OK) failures.push("HASH_MISMATCH");
-    // Rows the decision used: the matched row, or every row for a NO_MATCH decision.
-    const used = match ? [match.row] : ROWS;
+    // Rows the decision used: the matched row, or for a NO_MATCH every main row (any could have matched) plus
+    // an alias row only when this host is that alias (aliases never match; they only exempt their own domain).
+    const reg = registrableDomain(host);
+    const used = match ? [match.row] : ROWS.filter((r) => !r.alias_of || registrableDomain(r.domain) === reg);
     if (used.some((r) => !rowSourced(r))) failures.push("ROW_UNSOURCED");
     const source = sourceRef("brand_domains", "CURATED_LIST", { checkedAt, asOf: entry.reviewed_at, failures });
     if (!match) return result("lookalike_domain", LOOKALIKE_VERSION, u, "NO_MATCH", { valueSensitive: true, source });

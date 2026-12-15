@@ -8,8 +8,8 @@
     "data/keywords/claimed_authority.json": "b40a1339da60a675b846de94794574aecab4dbfe622d49e809829047e070829f",
     "data/keywords/sideload_phrases.json": "5dc770e7ba2f7097b2e60c155547338e33201450307a219de5c124b923f5d1c6",
     "data/keywords/family_new_number.json": "02b01e85a9ec1132839b867817e9d340239852f145a270cf398c5c2f63af831b",
-    "data/registries/brand_domains.json": "2a9806cea53130592e1295ad97fa1d98410bf12265a1c1bed2b4eb79b5bfe419",
-    "data/registries/url_shorteners.json": "cab40bb1f8cffc55147f448dbc23767032257bf91ed7936cbbfd474922593c09",
+    "data/registries/brand_domains.json": "2e25824ab02f48d733229adacbd20097b15d6797e6a035692ea123029f798bc3",
+    "data/registries/url_shorteners.json": "3c7bd69ab5c44c6bbfc1093d9232c6763d86dc5b761a224a98642af090e66294",
     "data/registries/name_normalisation.json": "2a66cd1d14976d7e78e083b0aa54956263167f0a538e93236ae2036ea5cbba46",
     "data/registries/sebi_exceptions.json": "c461a05a6b823298e1562c16add1f54855330b4620556867df739d5e0dfd0b5d"
   }

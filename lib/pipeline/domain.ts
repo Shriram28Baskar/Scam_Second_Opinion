@@ -5,9 +5,10 @@ import { domainToUnicode } from "node:url";
 
 // Multi-label public suffixes we expect in Indian scam traffic. A full Public
 // Suffix List would be more exact; this list covers the common cases and is
-// conservative (an unknown suffix falls back to the last two labels).
+// conservative (an unknown suffix falls back to the last two labels). bank.in is RBI's domain for banks
+// (seven listed banks redirected there by 2026-12-15); without it every bank's site reduced to "bank.in".
 const MULTI_LABEL_SUFFIXES = new Set([
-  "co.in", "gov.in", "nic.in", "org.in", "net.in", "ac.in", "edu.in", "res.in", "firm.in", "gen.in", "ind.in",
+  "co.in", "gov.in", "nic.in", "org.in", "net.in", "ac.in", "edu.in", "res.in", "firm.in", "gen.in", "ind.in", "bank.in",
   "co.uk", "org.uk", "gov.uk", "ac.uk", "com.au", "net.au", "org.au", "co.nz", "com.sg", "com.my",
   "com.br", "co.za", "com.cn", "com.hk", "co.jp", "com.pk", "com.bd", "com.np", "com.lk",
 ]);

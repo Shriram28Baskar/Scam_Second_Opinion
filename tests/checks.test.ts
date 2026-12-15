@@ -5,6 +5,8 @@ import { checkLookalike, findLookalike } from "../lib/pipeline/checks/lookalike"
 import { checkDomainAge, checkSafeBrowsing, clearRdapCache } from "../lib/pipeline/checks/network";
 import { checkRbiAlertList, checkSebiRegister, compareNames, onceSnapshotStore, sebiRegistryFor, type RegistryId, type RegistryStore } from "../lib/pipeline/checks/registry";
 import { checkFakeGovDomain, checkOtpRequest, checkPhoneOrigin, checkUpiValidRule } from "../lib/pipeline/checks/rules";
+import brandFile from "../data/registries/brand_domains.json";
+import { brandLabel, registrableDomain } from "../lib/pipeline/domain";
 import { containsAnyInflected } from "../lib/pipeline/keywords";
 import { fakeFetch, inp, memoryRegistry, NOW } from "./helpers";
 
@@ -32,6 +34,54 @@ describe("lookalike_domain", () => {
   });
 });
 
+describe(".bank.in (RBI's restricted domain for banks; 7 brands redirected there, live check 2026-12-15)", () => {
+  const BANK_IN = ["www.sbi.bank.in", "sbi.bank.in", "onlinesbi.sbi.bank.in", "www.hdfc.bank.in", "www.icici.bank.in", "www.axis.bank.in", "www.kotak.bank.in", "www.canarabank.bank.in"];
+  it("bank.in is a multi-label suffix: the bank's name is the registrable label", () => {
+    expect(registrableDomain("www.hdfc.bank.in")).toBe("hdfc.bank.in");
+    expect(registrableDomain("onlinesbi.sbi.bank.in")).toBe("sbi.bank.in");
+    expect(brandLabel("hdfc.bank.in")).toBe("hdfc");
+    expect(registrableDomain("bank.in")).toBe("bank.in");
+  });
+  it.each(BANK_IN)("the official %s is not a lookalike", (host) => {
+    expect(findLookalike(host)).toBeNull();
+  });
+  it.each([
+    ["hdfc-bank.in", "brand_token"],
+    ["www.hdfc.bank.in.kyc-update.top", "brand_token"],
+    ["icici.bank-in.co", "brand_token"],
+    ["axisbank-in.com", "brand_token"],
+    ["canarabank.bank.in.example.com", "brand_token"],
+  ])("a site imitating the new domains is still flagged: %s (%s)", (host, method) => {
+    expect(findLookalike(host)?.method).toBe(method);
+  });
+  it("alias rows add no brand tokens: short labels like hdfc/icici/axis do not start flagging other companies", () => {
+    for (const host of ["icicisecurities.com", "axis.com", "hdfcergo.com"]) expect(findLookalike(host), host).toBeNull();
+  });
+  it("an alias row's trust matters only for its own domain: other links don't depend on it", () => {
+    const rows = brandFile.rows as { domain: string; verified_at: string | null; alias_of?: string }[];
+    const failures = (url: string) => checkLookalike([inp({ value: url })], "", at)[0].source?.validation.failures ?? [];
+    const hdfcAlias = rows.find((r) => r.domain === "hdfc.bank.in")!;
+    expect(failures("https://www.hdfc.bank.in/").includes("ROW_UNSOURCED")).toBe(hdfcAlias.verified_at === null);
+    const mainsSourced = rows.filter((r) => !r.alias_of).every((r) => r.verified_at !== null);
+    expect(failures("https://www.example.org/").includes("ROW_UNSOURCED")).toBe(!mainsSourced);
+  });
+  it("every alias_of names a main (non-alias) row of the same brand", () => {
+    const rows = brandFile.rows as { brand: string; domain: string; alias_of?: string }[];
+    const aliases = rows.filter((r) => r.alias_of);
+    expect(aliases.length).toBeGreaterThan(0);
+    for (const a of aliases) {
+      const main = rows.find((r) => r.domain === a.alias_of && !r.alias_of);
+      expect(main?.brand, a.domain).toBe(a.brand);
+    }
+  });
+  it("fake_gov_domain treats the official .bank.in sites as official", () => {
+    const gov = establishClaims("Income Tax refund pending");
+    expect(checkFakeGovDomain([inp({ value: "https://www.sbi.bank.in/" })], gov, at)[0].status).toBe("NO_MATCH");
+    expect(checkFakeGovDomain([inp({ value: "https://www.hdfc.bank.in/" })], gov, at)[0].status).toBe("NO_MATCH");
+    expect(checkFakeGovDomain([inp({ value: "https://hdfc-bank.in/" })], gov, at)[0].status).toBe("MATCH");
+  });
+});
+
 describe("rule checks", () => {
   it("foreign number + Indian authority claim → FOREIGN_NUMBER_INDIAN_CLAIM", () => {
     const claims = establishClaims("This is Mumbai Police cyber cell");
@@ -44,7 +94,7 @@ describe("rule checks", () => {
     const claims = establishClaims("Invest in our stock tips");
     const [bad] = checkUpiValidRule([inp({ kind: "upi", value: "tips@ybl" })], claims, at);
     expect(bad.evidence[0].code).toBe("INVEST_PAY_NON_VALID_UPI");
-    expect(bad.source?.validation.failures).toContain("RULE_BASIS_UNVERIFIED");
+    expect(bad.source?.validation.failures).not.toContain("RULE_BASIS_UNVERIFIED"); // basis verified 2026-12-15 (C8 case: c8-unverified-sources.test.ts)
     const [good] = checkUpiValidRule([inp({ kind: "upi", value: "abc.brk@validhdfc" })], claims, at);
     expect(good.status).toBe("NO_MATCH");
     expect(good.evidence).toEqual([]);

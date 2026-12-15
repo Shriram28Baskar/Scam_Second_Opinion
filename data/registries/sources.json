@@ -3,7 +3,7 @@
   "sources": {
     "sebi_register": {
       "name": "SEBI Recognised Intermediaries",
-      "source_url": null,
+      "source_url": "https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecognised=yes",
       "official_hosts": [
         "www.sebi.gov.in",
         "sebi.gov.in",
@@ -12,10 +12,11 @@
       "tier": "PRIMARY_OFFICIAL",
       "max_age_days": 120,
       "publisher_cadence_note": "Irregular. Per-category lists (IA, RA, brokers, PMS) on SEBI's Recognised Intermediaries page carry their own 'as on' date; a search snippet (unverified) showed IA and RA dated 2026-09-25. max_age_days=120 from that cadence (plan B3 option a), confirmed by the owner 2026-12-15. The 2026-12-14 exports are each dated in their title row. IA/RA administration reportedly moved to BSE (ASB).",
-      "verification_status": "unverified",
-      "verified_by": null,
-      "verified_at": null,
+      "verification_status": "verified",
+      "verified_by": "owner",
+      "verified_at": "2026-12-15",
       "verification_ref": "V-SEBI-LIST",
+      "verification_note": "Owner, 2026-12-15, live on SEBI's Recognised Intermediaries page (source_url): INZ000157633 shows 16 records under both DAILY GONG FINANCIAL SERVICES LIMITED and ISS ENTERPRISE LIMITED; INA000000094 -> ICICI SECURITIES LIMITED; INH000000164 -> Angel One Limited. The 3 entries in data/registries/sebi_exceptions.json reviewed. The 4 ingested .xls exports (IntmExportAction.do?intmId=13 IA, 14 RA, 30 brokers, 33 PMS; dated 14 Dec 2026) confirmed to match SEBI's site.",
       "research_notes": "2026-11-28: www.sebi.gov.in and siportal.sebi.gov.in did not resolve from the dev network (DNS SERVFAIL), so the page could not be read. Ingest from a browser-downloaded file (--file) until the format is confirmed."
     },
     "rbi_alert_list": {
@@ -29,10 +30,11 @@
       "tier": "PRIMARY_OFFICIAL",
       "max_age_days": 400,
       "publisher_cadence_note": "Irregular; the list is updated by press release. On 2026-11-28 the page said 'Updated as on November 19, 2025'. max_age_days=400 from that cadence (plan B3 option a), confirmed by the owner 2026-12-15.",
-      "verification_status": "unverified",
-      "verified_by": null,
-      "verified_at": null,
+      "verification_status": "verified",
+      "verified_by": "owner",
+      "verified_at": "2026-12-15",
       "verification_ref": "V-RBI-ALERT",
+      "verification_note": "Owner, 2026-12-15: source_url read live (HTTP 200), titled 'Alert List (Updated as on November 19, 2025)', matching the 97-row list ingested as of 2025-11-19.",
       "research_notes": "2026-11-28: page read live (HTTP 200). HTML table 'Sr. No | Name | Website', 95 rows; some cells hold several URLs, some say 'Mobile Application'. Also offered as PDF. The spec URL rbi.org.in/en/web/rbi/alert-list returned 404. The page says 'This list is not exhaustive.'"
     },
     "brand_domains": {
@@ -43,10 +45,11 @@
       "max_age_days": 90,
       "reviewed_at": "2026-11-28",
       "publisher_cadence_note": "Reviewed by the project owner.",
-      "verification_status": "unverified",
-      "verified_by": null,
-      "verified_at": null,
-      "verification_ref": "V-BRAND-DOMAINS"
+      "verification_status": "verified",
+      "verified_by": "owner",
+      "verified_at": "2026-12-15",
+      "verification_ref": "V-BRAND-DOMAINS",
+      "verification_note": "Owner, 2026-12-15: all 31 domains checked live. Seven banks now redirect to RBI's .bank.in domains; those were added 2026-12-15 as alias rows (alias_of) with verified_at null until the owner confirms them, so a NO_MATCH that relies on them stays untrusted (ROW_UNSOURCED) until then."
     },
     "url_shorteners": {
       "name": "Curated URL-shortener domains",
@@ -56,10 +59,11 @@
       "max_age_days": 180,
       "reviewed_at": "2026-11-28",
       "publisher_cadence_note": "Reviewed by the project owner.",
-      "verification_status": "unverified",
-      "verified_by": null,
-      "verified_at": null,
-      "verification_ref": "V-SHORTENERS"
+      "verification_status": "verified",
+      "verified_by": "owner",
+      "verified_at": "2026-12-15",
+      "verification_ref": "V-SHORTENERS",
+      "verification_note": "Owner, 2026-12-15: all 16 domains in data/registries/url_shorteners.json checked."
     },
     "rdap": {
       "name": "RDAP (registry servers via IANA bootstrap)",
@@ -71,10 +75,11 @@
       "max_age_days": 1,
       "api_version": "rdap-rfc9083+rfc9224",
       "publisher_cadence_note": "Live; bootstrap and answers cached 24h.",
-      "verification_status": "unverified",
-      "verified_by": null,
-      "verified_at": null,
+      "verification_status": "verified",
+      "verified_by": "owner",
+      "verified_at": "2026-12-15",
       "verification_ref": "V-RDAP-IN",
+      "verification_note": "Owner, 2026-12-15: https://data.iana.org/rdap/dns.json confirms .in -> https://rdap.nixiregistry.in/rdap/.",
       "research_notes": "Probed live on 2026-11-28: IANA bootstrap lists rdap.nixiregistry.in for .in; sbi.co.in returned a registration event (2002-10-30), so .in DOES return creation dates. rdap.org returned HTTP 403 to server-side requests, so it is not used."
     },
     "safe_browsing": {
@@ -87,10 +92,11 @@
       "max_age_days": 1,
       "api_version": "v4-lookup",
       "publisher_cadence_note": "Live. Non-commercial use only; hits need hedged wording and attribution to Google.",
-      "verification_status": "unverified",
-      "verified_by": null,
-      "verified_at": null,
+      "verification_status": "verified",
+      "verified_by": "owner",
+      "verified_at": "2026-12-15",
       "verification_ref": "V8",
+      "verification_note": "Owner, 2026-12-15: https://developers.google.com/safe-browsing/terms read (HTTP 200); v4 docs and non-commercial terms confirmed.",
       "research_notes": "v5 hashes:search (GET https://safebrowsing.googleapis.com/v5/hashes:search, 4-byte hash prefixes) is the privacy-preserving path; v4 Lookup is used for simplicity. Google docs say the API is for non-commercial use (Web Risk for commercial)."
     },
     "redirect_resolver": {

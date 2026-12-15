@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "M3 screenshot fixtures (spec §14 M3: 10 screenshot fixtures; plan Day 2 acceptance). ALL SYNTHETIC: written for this test suite, not screenshots or messages from real people. Registration numbers, phone numbers, UPI ids, names and domains are made up. `ocr_text` is what the fake vision model returns for the image; `on_screen` is what the screenshot is supposed to show (they differ only in the misread fixture). Expected outcomes are derived from spec rules (cited per fixture), never from running the code. `expected_confidence_range` is null by design: self-reported OCR confidence is never read by fusion or any gate (§6.5 P4, D3). Rendering real PNGs (plan 2.4) is deferred to Day 6; the bytes here are a minimal JPEG header, because vision is faked. Fixtures 001 and 002 state the precondition sebi_register_source_verified=true (the owner verifies the SEBI entry in data/registries/sources.json); until then cap C8 holds SEBI_REG_NOT_FOUND at MEDIUM (tests/voice-channels.test.ts pins that). `expected_confirm_question: null` means the outcome is decided by the D3 rule check alone (asked exactly when V_unconfirmed ≠ V_confirmed), which every fixture is also checked against. v2: fixture 006 re-derived. v1 missed cap C8 (§6.3a.3): lookalike_domain, safe_browsing and rbi_alert_list rest on sources still unverified in sources.json, so their NO_MATCH is an untrusted result and coverage stays incomplete even after the link is confirmed. V_unconfirmed = V_confirmed = CANT_VERIFY, so no question. Once the owner verifies those sources (and the brand_domains rows), 006 becomes the 'ask, then NO_SIGNS_FOUND' case; the precondition url_sources_verified records that.",
+  "note": "M3 screenshot fixtures (spec §14 M3: 10 screenshot fixtures; plan Day 2 acceptance). ALL SYNTHETIC: written for this test suite, not screenshots or messages from real people. Registration numbers, phone numbers, UPI ids, names and domains are made up. `ocr_text` is what the fake vision model returns for the image; `on_screen` is what the screenshot is supposed to show (they differ only in the misread fixture). Expected outcomes are derived from spec rules (cited per fixture), never from running the code. `expected_confidence_range` is null by design: self-reported OCR confidence is never read by fusion or any gate (§6.5 P4, D3). Rendering real PNGs (plan 2.4) is deferred to Day 6; the bytes here are a minimal JPEG header, because vision is faked. Fixtures 001 and 002 state the precondition sebi_register_source_verified=true (the owner verifies the SEBI entry in data/registries/sources.json); the owner verified it on 2026-12-15; cap C8 for an unverified source is pinned in tests/c8-unverified-sources.test.ts. `expected_confirm_question: null` means the outcome is decided by the D3 rule check alone (asked exactly when V_unconfirmed ≠ V_confirmed), which every fixture is also checked against. v2: fixture 006 re-derived. v1 missed cap C8 (§6.3a.3): lookalike_domain, safe_browsing and rbi_alert_list rest on sources still unverified in sources.json, so their NO_MATCH is an untrusted result and coverage stays incomplete even after the link is confirmed. V_unconfirmed = V_confirmed = CANT_VERIFY, so no question. Once the owner verifies those sources (and the brand_domains rows), 006 becomes the 'ask, then NO_SIGNS_FOUND' case; the precondition url_sources_verified records that. v3 (2026-12-15): the owner verified those sources and the brand_domains rows, so 006 is now the 'ask, then NO_SIGNS_FOUND' case derived in v2.",
   "registry_fake": {
     "sebi_registered": [
       {
@@ -182,19 +182,19 @@
         "scam_type": "none",
         "risk": 5
       },
-      "expected_classification": "CANT_VERIFY",
+      "expected_classification": "NO_SIGNS_FOUND",
       "expected_unconfirmed": "CANT_VERIFY",
       "expected_evidence": [],
       "expected_confidence_range": null,
-      "expected_confirm_question": false,
+      "expected_confirm_question": true,
       "expected_emergency": false,
       "preconditions": {
         "sebi_register_source_verified": false,
-        "url_sources_verified": false
+        "url_sources_verified": true
       },
       "difficulty": "hard",
-      "edge_case": "A harmless link read from an image: today the honest answer is uncertainty, because the URL checks' sources are not yet verified.",
-      "evaluation_notes": "§6.3a.4: unconfirmed, the link makes coverage incomplete → CANT_VERIFY. §6.3a.3 + C8: lookalike_domain (brand_domains), safe_browsing and rbi_alert_list use unverified sources, so even when confirmed their NO_MATCH is untrusted and coverage stays incomplete (§6.3a.5) → still CANT_VERIFY. V_unconfirmed = V_confirmed, so no question (§6.3a.4 step 3). With url_sources_verified=true it would be: question → Yes → NO_SIGNS_FOUND (old domain is NO_MATCH, never reassuring, §6.3a.7 rule 4)."
+      "edge_case": "A harmless link read from an image: unconfirmed, the honest answer is uncertainty; once the reader confirms the link, every required URL check is verified and passes, so it can be NO_SIGNS_FOUND.",
+      "evaluation_notes": "§6.3a.4: unconfirmed, the link makes coverage incomplete → CANT_VERIFY. Confirmed, lookalike_domain (brand_domains), safe_browsing and rbi_alert_list run on sources the owner verified on 2026-12-15, so their NO_MATCH counts and coverage is complete (§6.3a.5) → NO_SIGNS_FOUND (the old domain is NO_MATCH, never reassuring, §6.3a.7 rule 4). V_unconfirmed ≠ V_confirmed, so the question is asked (§6.3a.4 step 3). Before verification (C8, §6.3a.3) it stayed CANT_VERIFY with no question: pinned in tests/c8-unverified-sources.test.ts."
     },
     {
       "fixture_id": "ss-ta-benign-family-007",

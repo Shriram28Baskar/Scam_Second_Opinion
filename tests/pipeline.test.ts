@@ -77,30 +77,29 @@ describe("regressions found in the live smoke test", () => {
   });
 });
 
-describe("source-dependent findings stay hedged until sources are verified", () => {
-  it("lookalike domain is capped (sources.json and rows are not yet human-verified) → not SCAM on that alone", async () => {
+// Sources verified by the owner on 2026-12-15. The capped behaviour for unverified sources (C8) is pinned in
+// tests/c8-unverified-sources.test.ts.
+describe("source-dependent findings once the sources are verified", () => {
+  it("lookalike of a verified brand row → HARD, uncapped → SCAM", async () => {
     const r = await analyze({ text: "Update your KYC at https://sbi-kyc-update.top/login" }, deps());
     const look = r.evidence.find((e) => e.code === "LOOKALIKE_DOMAIN")!;
-    expect(look.uncappedSeverity).toBe("HARD");
-    expect(look.severity).toBe("STRONG");
-    expect(look.capReasons).toContain("SOURCE_UNTRUSTED");
-    expect(look.reliability).toBe("QUALIFIED");
-    expect(["CANT_VERIFY", "LIKELY_SCAM"]).toContain(r.verdict);
-    expect(buildReport(r).warningSigns[0].text).toMatch(/^Our check suggests:/);
+    expect(look.severity).toBe("HARD");
+    expect(look.capReasons).toEqual([]);
+    expect(r.verdict).toBe("SCAM");
   });
 
-  it("a URL message can never be NO_SIGNS_FOUND while required URL checks are unverified or failing", async () => {
+  it("a harmless link with every required URL check verified and passing can be NO_SIGNS_FOUND", async () => {
     const r = await analyze({ text: "Your order details: https://www.amazon.in/gp/your-orders" }, deps());
-    expect(r.verdict).toBe("CANT_VERIFY");
-    expect(r.coverage.complete).toBe(false);
+    expect(r.coverage.complete).toBe(true);
+    expect(r.verdict).toBe("NO_SIGNS_FOUND");
   });
 
-  it("SEBI number not on the register: HARD-eligible but capped while the source is unverified", async () => {
+  it("SEBI number not on the verified register → HARD → SCAM (the headline demo)", async () => {
     const text = "We are SEBI registered (INH000012345). Guaranteed 30% monthly returns. Pay to vipstocks@ybl";
     const r = await analyze({ text }, deps({ registry: memoryRegistry({ sebi: [] }) }));
     const nf = r.evidence.find((e) => e.code === "SEBI_REG_NOT_FOUND")!;
-    expect(nf.uncappedSeverity).toBe("HARD");
-    expect(nf.severity).toBe("MEDIUM"); // absence + untrusted source → MEDIUM (C8)
+    expect(nf.severity).toBe("HARD");
+    expect(r.verdict).toBe("SCAM");
     expect(codes(r)).toContain("INVEST_PAY_NON_VALID_UPI");
   });
 
@@ -129,13 +128,13 @@ describe("source-dependent findings stay hedged until sources are verified", () 
 });
 
 describe("network checks feed the pipeline", () => {
-  it("new domain from RDAP adds DOMAIN_NEW; Safe Browsing hit is hedged while unverified", async () => {
+  it("new domain from RDAP adds DOMAIN_NEW; a Safe Browsing hit from the verified source is HARD", async () => {
     const text = "Claim your prize at https://lucky-draw-kbc.example/claim";
     const r = await analyze({ text }, deps({ fetch: fakeFetch({ created: { "lucky-draw-kbc.example": "2026-11-20T00:00:00Z" }, sbHits: ["https://lucky-draw-kbc.example/claim"] }) }));
     const dn = r.evidence.find((e) => e.code === "DOMAIN_NEW")!;
     expect(dn.params.days).toBe(8);
-    expect(r.evidence.find((e) => e.code === "SAFE_BROWSING_HIT")!.severity).toBe("STRONG");
-    expect(r.verdict).toBe("LIKELY_SCAM");
+    expect(r.evidence.find((e) => e.code === "SAFE_BROWSING_HIT")!.severity).toBe("HARD");
+    expect(r.verdict).toBe("SCAM");
   });
 
   it("short links are resolved and downstream checks run on the final URL", async () => {

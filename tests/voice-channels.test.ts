@@ -126,13 +126,13 @@ describe("voice notes through the channel core", () => {
     const [v] = await handleIncoming(button(BUTTON_IDS.yes), d);
     expect(v.text.split("\n")[0]).toBe(en["verdict.SCAM.title"]);
   });
-  it("today (SEBI source unverified, C8): a heard SEBI number cannot change the verdict, so no question and never SCAM", async () => {
+  it("SEBI source verified (owner 2026-12-15): a heard SEBI number can make it SCAM, so it gets the confirm question first (C3)", async () => {
     const { d } = core({ stt: async () => sttOk(SEBI_NUMBER) });
-    const [v] = await handleIncoming(voiceMsg(), d);
-    expect(v.buttons?.map((b) => b.id)).toEqual([BUTTON_IDS.more, BUTTON_IDS.paid]); // a verdict, not a question
-    const title = v.text.split("\n")[0];
-    expect(title).not.toBe(en["verdict.SCAM.title"]);
-    expect(title).not.toBe(en["verdict.NO_SIGNS_FOUND.title"]);
+    const [q] = await handleIncoming(voiceMsg(), d);
+    expect(q.buttons?.map((b) => b.id)).toEqual([BUTTON_IDS.yes, BUTTON_IDS.no, BUTTON_IDS.skip]); // a question, not a verdict
+    expect(q.text.split("\n")[0]).not.toBe(en["verdict.SCAM.title"]);
+    const [v] = await handleIncoming(button(BUTTON_IDS.yes), d);
+    expect(v.text.split("\n")[0]).toBe(en["verdict.SCAM.title"]);
   });
   it("old tokens without an origin still open as screenshots (ocr)", async () => {
     const key = Buffer.alloc(32, 4);

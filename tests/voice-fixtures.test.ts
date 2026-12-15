@@ -8,8 +8,8 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Precondition of fixtures 003/004 (see the fixture file): the owner has verified the SEBI entry in
-// sources.json. Simulated here for that ONE source; every other source keeps its real status. Today's
-// real (unverified) behaviour is pinned in tests/voice-channels.test.ts.
+// sources.json. Real since 2026-12-15; the mock keeps these fixtures independent of sources.json. Behaviour
+// for an unverified source (C8) is pinned in tests/c8-unverified-sources.test.ts.
 vi.mock("../data/registries/sources.json", async (importOriginal) => {
   const real = (await importOriginal()) as { default: { sources: Record<string, Record<string, unknown>> } };
   const sources = { ...real.default.sources, sebi_register: { ...real.default.sources.sebi_register, verification_status: "verified", verified_by: "test:precondition", verified_at: "2026-11-29" } };

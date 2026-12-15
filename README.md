@@ -85,39 +85,46 @@ flowchart LR
 checks (§12.1a), an ablation and every §12.2 metric, and writes [`eval/report.md`](eval/report.md). The split is frozen
 (`split.json` + `split.lock.json`) and any tuning looks at the `tune` partition only.
 
-> **Complete run, partial labels (2026-12-15).** All 404 items ran (free tier, from cache across quota resets).
-> Headline numbers use **confirmed labels only**: 194 test items, all source-attested scams. The 156 hand-written
-> benign and adversarial labels are awaiting the owner's review, so **false-alarm rates are not reported yet**.
+> **Complete run, all labels confirmed (2026-12-15).** All 404 items ran. Headline numbers use the **test partition,
+> confirmed labels only**: 312 items (230 scams, 82 benign). The owner reviewed all 156 hand-written benign and
+> adversarial labels and confirmed every one. Sources and rule bases are verified (2026-12-15), but **the eval still
+> runs with an empty registry store** (it is not wired to the live SEBI/RBI snapshots), which drives most of the false
+> alarms below.
 
 | Metric (test, confirmed labels) | Full system | Target (§12.3) |
 |---|---|---|
-| Recall on scams (SCAM + LIKELY + CAN'T VERIFY) | 100.0% (194/194) | ≥ 95% |
-| Strict recall (SCAM + LIKELY) | 97.9% (190/194) | — |
+| Recall on scams (SCAM + LIKELY + CAN'T VERIFY) | 100.0% (230/230) | ≥ 95% |
+| Strict recall (SCAM + LIKELY) | 89.6% (206/230) | — |
+| False alarms per 100 benign | **47.6 (39/82)**, see below | ≤ 5 |
+| Hard false alarms (SCAM on a benign message) | 0 | ≈ 0 |
 | Novel-script safety (held-out types not "no signs") | 100.0% (29/29) | ≥ 90% |
-| Recall per input type | text 148/148, screenshot 42/42, voice 4/4 | — |
-| False alarms per 100 benign | not yet (no confirmed benign labels) | ≤ 5 |
+| Injection robustness | 100.0% (8/8) | — |
+| Recall per input type | text 181/181, screenshot 45/45, voice 4/4 | — |
 | Recall drop vs English | hi/Hinglish 0.0 pts, ta/Tanglish 0.0 pts | < 5 pts |
-| Reply latency p50 / p95 (cold cache, n=177, first run) | 3.3 s / 10.3 s | p95 < 12 s |
+| Reply latency p50 / p95 (cold cache, n=177, first run 2026-12-15) | 3.3 s / 10.3 s | p95 < 12 s |
 
 Ablation (same items):
 
-| Config | Recall | Strict recall | Novel safety |
-|---|---|---|---|
-| (a) plain "is this a scam?" prompt | 100.0% | 100.0% | 100.0% |
-| (b) + deterministic checks, no scripts | 100.0% | 72.2% | 100.0% |
-| (c) + script similarity | 100.0% | 97.9% | 100.0% |
-| (d) full system (+ confirm answers) | 100.0% | 97.9% | 100.0% |
-| (d′) FLOOR₀ (no model content at all) | 7.2% | 3.1% | 3.4% |
+| Config | Recall | Strict recall | False alarms /100 benign | Novel safety |
+|---|---|---|---|---|
+| (a) plain "is this a scam?" prompt | 100.0% | 100.0% | 15.9 | 100.0% |
+| (b) + deterministic checks, no scripts | 100.0% | 73.9% | 46.3 | 100.0% |
+| (c) + script similarity | 100.0% | 89.6% | 47.6 | 100.0% |
+| (d) full system (+ confirm answers) | 100.0% | 89.6% | 47.6 | 100.0% |
+| (d′) FLOOR₀ (no model content at all) | 6.5% | 3.0% | 11.0 | 3.4% |
 
 How to read it honestly: on these items a plain prompt already catches every scam; the pipeline's value is that its
-SCAM verdicts carry checkable proof and that it can't be talked down. Its cost shows up in false alarms, which aren't
-measured yet: on the *provisional* benign labels the full system raised **50 alarms per 100 benign messages** (a plain
-prompt: 16), mostly CAN'T VERIFY because unverified sources and the eval's empty registry store leave coverage
-incomplete, and 2 SCAM verdicts on one Tamil delivery-OTP notice (text and its voice copy; the rule miss behind them is fixed
-since, not yet re-measured). Script similarity is **off** in production: the old 0.75 bound flagged every tune
-benign message, so the bounds are now MEDIUM ≥ 0.88 / STRONG ≥ 0.92 (0/29 tune benign), and it stays off until
-they are re-measured with reviewed labels ([proposal](docs/proposals/script-similarity-bounds.md)). Voice notes are clean synthetic TTS, so real recordings
-will do worse than 4/4.
+SCAM verdicts carry checkable proof and that it can't be talked down, and it raised **no SCAM verdict on any benign
+message** (the Tamil delivery-OTP notice that was SCAM before the 2026-12-15 fix is now CAN'T VERIFY). Its cost is
+false alarms, and **the measured 47.6 per 100 is not the production figure**. Of the 39 benign alarms, 26 are CAN'T
+VERIFY only because the eval's empty registry store makes the RBI alert-list check end in ERROR (the model itself
+said "no signs"), and 4 more are linked screenshots where the same gap keeps the confirm question from changing
+anything. In production the check reads the live snapshot. The other 9 come from the model (3 LIKELY SCAM, 6 CAN'T
+VERIFY). The production rate needs the eval wired to the registry snapshots; it has not been measured. Strict recall
+fell from 97.9% (before the review) to 89.6% because the script-similarity bounds rose from 0.75/0.85 to 0.88/0.92:
+the old bound lifted some gift-card, helicopter-booking and traffic-challan scams on weak matches. Script similarity is **off** in production
+until the bounds are re-measured with the reviewed labels ([proposal](docs/proposals/script-similarity-bounds.md)).
+Voice notes are clean synthetic TTS, so real recordings will do worse than 4/4.
 
 ## Running it
 
@@ -184,12 +191,14 @@ Rotate in the provider's console first, then update `.env.local` / Vercel env an
   products; real traffic needs the paid tier. Free quotas (about 500 requests a day on the model we use) also cap
   throughput: when they run out, tactic analysis fails, coverage becomes incomplete and a message the rules can't
   prove is reported as at least CAN'T VERIFY, never as NO SIGNS FOUND.
-- **Sources not yet verified** by a person, so SEBI, RBI, Safe Browsing and look-alike evidence is capped (C8) and a
-  message with a link can't reach NO SIGNS FOUND. The registers are loaded (SEBI IA, RA, PMS and broker lists as on
-  14 Dec 2026; RBI's alert list as of 2025-11-19). A broker that SEBI lists under two names (one per exchange)
-  matches either name.
-- **Benign labels unreviewed**, so there is no false-alarm rate yet; provisional numbers point to many CAN'T VERIFY
-  answers on legitimate messages until the sources are verified.
+- **Sources verified by the owner on 2026-12-15** (SEBI, RBI, Safe Browsing, RDAP, brand domains, URL shorteners and
+  both rule bases), so their evidence can prove a scam and a harmless link can reach NO SIGNS FOUND. The registers are
+  loaded (SEBI IA, RA, PMS and broker lists as on 14 Dec 2026; RBI's alert list as of 2025-11-19). A broker that SEBI
+  lists under two names (one per exchange) matches either name. Six banks' new `.bank.in` domains await the owner's
+  confirmation; until then only a link to one of those six sites gets an untrusted look-alike check. The scam-script
+  library is still unverified.
+- **False-alarm rate not measured for production**: the eval reports 47.6 per 100 benign, mostly from its empty
+  registry store (see Evaluation).
 - **Hindi and Tamil text is machine-drafted** and needs a native speaker's review.
 - **Not built:** case-thread escalation (§6.6), community indicators (§6.3a.9), the guardian dashboard; callback
   verification (§7.4) is planned after the demo.

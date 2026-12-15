@@ -11,7 +11,7 @@ import { containsAnyInflected, containsAnyStem, flatten, sentenceRule } from "..
 import type { CheckResult, InputValue } from "../types";
 import { curatedHashOk, makeEvidence, messageInput, result, ruleSource } from "./common";
 
-export const RULES_VERSION = "rules-1.3.0"; // 1.1.0: APK filenames in any script and with () or [] (review finding 2); 1.2.0: @valid UPI needs the .<category> suffix, delivery-handover OTP is MEDIUM; 1.3.0: handover contexts match Tamil case endings
+export const RULES_VERSION = "rules-1.4.0"; // 1.1.0: APK filenames in any script and with () or [] (review finding 2); 1.2.0: @valid UPI needs the .<category> suffix, delivery-handover OTP is MEDIUM; 1.3.0: handover contexts match Tamil case endings; 1.4.0: .bank.in is a registrable suffix (official bank sites)
 
 const OTP_HASH_OK = curatedHashOk("data/keywords/otp_request.json", otpFile);
 const REMOTE_HASH_OK = curatedHashOk("data/keywords/remote_access.json", remoteFile);

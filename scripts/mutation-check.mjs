@@ -122,6 +122,10 @@ const MUTATIONS = [
   { id: "eval-stt-cache-no-errors", file: "lib/eval/cache.ts", from: "    const out = await this.inner.transcribe(bytes, mime);\n", to: '    const out = await this.inner.transcribe(bytes, mime).catch(() => ({ text: "" }));\n', run: UNIT("tests/eval-cache.test.ts") },
   { id: "otp-handover-inflected-contexts", file: "lib/pipeline/checks/rules.ts", from: "if (!containsAnyInflected(h.sentence, contexts)) return false;", to: "if (!containsAnyInflected(h.sentence, contexts.filter((c) => !/[\\u094D\\u0BCD]$/u.test(c)))) return false;", run: UNIT("tests/checks.test.ts") },
   { id: "otp-handover-inflection-strict", file: "lib/pipeline/keywords.ts", from: "if (next !== undefined && VOWEL_SIGN_OR_VIRAMA.test(next)) return true;", to: "if (next !== undefined) return true;", run: UNIT("tests/checks.test.ts") },
+  { id: "bank-in-suffix", file: "lib/pipeline/domain.ts", from: '"ind.in", "bank.in",', to: '"ind.in",', run: UNIT("tests/checks.test.ts") },
+  { id: "lookalike-alias-no-token", file: "lib/pipeline/checks/lookalike.ts", from: "    if (row.alias_of) continue;\n", to: "", run: UNIT("tests/checks.test.ts") },
+  // Caught only while an alias row is unverified (the test checks against the real rows' state).
+  { id: "lookalike-alias-trust-scope", file: "lib/pipeline/checks/lookalike.ts", from: "ROWS.filter((r) => !r.alias_of || registrableDomain(r.domain) === reg)", to: "ROWS", run: UNIT("tests/checks.test.ts") },
   { id: "g8-spoken-sebi-stt-only", file: "lib/pipeline/extract.ts", from: `if (origin === "stt") extractSpokenSebi(text, inputs);`, to: "extractSpokenSebi(text, inputs);", run: UNIT("tests/extract.test.ts") },
 ];
 

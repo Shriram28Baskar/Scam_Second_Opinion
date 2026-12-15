@@ -21,6 +21,19 @@ in `data/manifest.json`; a changed file without a new manifest makes its checks 
 
 ## 1. Link checks: lets a message with a link reach "no warning signs" (about 15 min)
 
+**VERIFIED by the owner, 2026-12-15** (recorded as `verified_by: "owner"`):
+- `safe_browsing`: https://developers.google.com/safe-browsing/terms read (HTTP 200); v4 docs and non-commercial terms confirmed.
+- `rdap`: https://data.iana.org/rdap/dns.json confirms `.in` → `https://rdap.nixiregistry.in/rdap/`.
+- `url_shorteners`: all 16 domains checked (each row's `verified_at` set).
+- `brand_domains`: all 31 domains checked (each row's `verified_at` set). **Finding:** seven banks now redirect to
+  RBI's `.bank.in` domains (SBI → `sbi.bank.in`, also `onlinesbi.sbi.bank.in`; HDFC → `hdfc.bank.in`; ICICI →
+  `icici.bank.in`; Axis → `axis.bank.in`; Kotak → `kotak.bank.in`; Canara → `canarabank.bank.in`), and `bank.in` was
+  not a known suffix, so those official sites were flagged as look-alikes. Fixed 2026-12-15 (`lookalike-1.1.0`):
+  `bank.in` is a multi-label suffix, and the six `.bank.in` domains are alias rows (`alias_of`). **Owner to confirm
+  the six alias rows** (set their `verified_at`); until then only a link to one of those six sites is untrusted.
+  PNB and Bank of Baroda did not answer from the dev network, so no `.bank.in` row was added for them.
+
+
 Today no message containing a link can ever be NO_SIGNS_FOUND, and a real Safe Browsing hit gives only CAN'T VERIFY.
 
 | Entry | File | What to confirm | Primary link |
@@ -33,11 +46,22 @@ Today no message containing a link can ever be NO_SIGNS_FOUND, and a real Safe B
 
 ## 2. RBI alert list: `RBI_ALERT_LIST_HIT` can count as proof (about 10 min)
 
+**VERIFIED by the owner, 2026-12-15:** https://rbi.org.in/scripts/Bs_viewcontent.aspx?Id=4235 (HTTP 200), titled
+"Alert List (Updated as on November 19, 2025)", matching the 97-row list ingested as of 2025-11-19.
+
+
 | Entry | What to confirm | Primary link |
 |---|---|---|
 | `rbi_alert_list` | The page is RBI's official Alert List of unauthorised forex trading platforms; it shows an "Updated as on" date; our ingest saw 95 entities / 97 rows as of 2025-11-19 (`npm run ingest -- --registry rbi_alert --fetch --dry-run` prints today's count to compare) | https://rbi.org.in/scripts/Bs_viewcontent.aspx?Id=4235 |
 
 ## 3. SEBI register: `SEBI_REG_NOT_FOUND` can prove a scam (the headline demo)
+
+**VERIFIED by the owner, 2026-12-15**, live on https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecognised=yes
+(now the entry's `source_url`): `INZ000157633` → 16 records showing both DAILY GONG FINANCIAL SERVICES LIMITED and
+ISS ENTERPRISE LIMITED; `INA000000094` → ICICI SECURITIES LIMITED; `INH000000164` → Angel One Limited. The 3 entries
+in `data/registries/sebi_exceptions.json` reviewed and kept; the 4 downloaded `.xls` exports (`intmId=13, 14, 30, 33`,
+dated 14 Dec 2026) confirmed to match SEBI's site.
+
 
 **Ingested** from your downloads: IA 1,108, RA 2,473, PMS 544 rows (2026-12-14) and brokers 1,477 rows (2026-12-15,
 snapshot `37815415…`), active on the Mumbai project, dated 14 Dec 2026 from each file's title. 13 broker numbers are
@@ -53,6 +77,13 @@ stored with two names (`A | B`): SEBI lists them under different names on differ
 The export URLs come from Windows' download record on each file (Zone.Identifier `HostUrl`), not from a guess.
 
 ## 4. Rule bases (`data/rules/rule_basis.json`)
+
+**VERIFIED by the owner, 2026-12-15:**
+- `upi_valid_rule`: SEBI Press Release No. 64/2025 (Circular SEBI/HO/DEPA-II/DEPA-II_SRG/P/CIR/2025/86 dated June
+  11, 2025) at the recorded `primary_source`: format `<name>.<category>@valid<bank>`, category suffixes including
+  `.brk` and `.mf`. The rule still accepts any suffix of 2+ letters (the full category list was not recorded).
+- `fake_gov_domain`: `primary_source` set to https://registry.gov.in/ (the .gov.in registry, MeitY/NIC).
+
 
 | Rule | What to confirm | Primary link |
 |---|---|---|

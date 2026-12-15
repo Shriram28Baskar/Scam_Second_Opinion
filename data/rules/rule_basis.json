@@ -5,17 +5,19 @@
       "fact": "SEBI-registered intermediaries collect investor payments through validated UPI IDs of the form <name>.<category>@valid<bank> (e.g. abc.brk@validhdfc, xyz.mf@validicici); the category suffix is mandatory.",
       "primary_source": "https://www.sebi.gov.in/sebi_data/attachdocs/oct-2025/1759322811695.pdf",
       "research_notes": "Found during automated research on 2026-11-28 (SEBI attachment, Oct 2025; corroborated by exchange and broker FAQs). Scope (which intermediaries, mandatory from when) still needs a human read of the circular.",
-      "verification_status": "unverified",
-      "verified_by": null,
-      "verified_at": null
+      "verification_status": "verified",
+      "verified_by": "owner",
+      "verified_at": "2026-12-15",
+      "verification_note": "Owner, 2026-12-15: read primary_source (SEBI Press Release No. 64/2025; Circular SEBI/HO/DEPA-II/DEPA-II_SRG/P/CIR/2025/86 dated June 11, 2025). Confirms the <name>.<category>@valid<bank> format, with category suffixes including .brk and .mf."
     },
     "fake_gov_domain": {
       "fact": "Indian government websites use .gov.in or .nic.in domains.",
-      "primary_source": null,
+      "primary_source": "https://registry.gov.in/",
       "research_notes": "Some legitimate government services use other domains (e.g. rbi.org.in, npci.org.in, onlinesbi.sbi). The rule only fires when a government claim is established and the domain is neither .gov.in/.nic.in nor a curated official domain.",
-      "verification_status": "unverified",
-      "verified_by": null,
-      "verified_at": null
+      "verification_status": "verified",
+      "verified_by": "owner",
+      "verified_at": "2026-12-15",
+      "verification_note": "Owner, 2026-12-15: confirmed via https://registry.gov.in/ (the .gov.in registry run by NIC under MeitY)."
     }
   }
 }

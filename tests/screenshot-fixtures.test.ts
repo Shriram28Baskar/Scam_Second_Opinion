@@ -7,9 +7,9 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Precondition of fixtures 001/002 (see the fixture file): the owner has verified the SEBI entry.
-// Simulated for that ONE source; no other fixture involves SEBI. Today's behaviour is pinned in
-// tests/voice-channels.test.ts.
+// Precondition of fixtures 001/002 (see the fixture file): the owner has verified the SEBI entry. Real since
+// 2026-12-15; the mock keeps these fixtures independent of sources.json. Behaviour for an unverified source
+// (C8) is pinned in tests/c8-unverified-sources.test.ts.
 vi.mock("../data/registries/sources.json", async (importOriginal) => {
   const real = (await importOriginal()) as { default: { sources: Record<string, Record<string, unknown>> } };
   const sources = { ...real.default.sources, sebi_register: { ...real.default.sources.sebi_register, verification_status: "verified", verified_by: "test:precondition", verified_at: "2026-11-29" } };
@@ -196,12 +196,12 @@ describe("ss-ta-sebi-apk-001 (§13 beat 2): Skip leaves the unconfirmed verdict"
   });
 });
 
-describe("ss-en-benign-link-006: a harmless link while the URL sources are unverified (C8)", () => {
-  it("even confirmed, the untrusted URL checks keep coverage incomplete, so CANT_VERIFY and never NO_SIGNS_FOUND", async () => {
+describe("ss-en-benign-link-006: a harmless link once the URL sources are verified (owner, 2026-12-15)", () => {
+  it("confirmed, every required URL check is trusted and passes, so coverage is complete and it is NO_SIGNS_FOUND", async () => {
     const { conf } = await bothVerdicts(byId("ss-en-benign-link-006"));
-    expect(conf.verdict).toBe("CANT_VERIFY");
-    const untrusted = conf.coverage.incomplete.filter((i) => i.reason === "SOURCE_UNTRUSTED").map((i) => i.checkId).sort();
-    expect(untrusted).toEqual(["lookalike_domain", "rbi_alert_list", "safe_browsing"]);
+    expect(conf.coverage.incomplete.filter((i) => i.reason === "SOURCE_UNTRUSTED")).toEqual([]);
+    expect(conf.coverage.complete).toBe(true);
+    expect(conf.verdict).toBe("NO_SIGNS_FOUND");
   });
 });
 
