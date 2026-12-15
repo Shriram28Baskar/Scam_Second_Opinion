@@ -118,6 +118,8 @@ const MUTATIONS = [
   { id: "sebi-merge-separator-refused", file: "lib/registry/sebi.ts", from: 'if (name.includes("|")) report.errors.push(', to: "if (false) report.errors.push(", run: UNIT("tests/registry-xls.test.ts") },
   { id: "sebi-check-any-registered-name", file: "lib/pipeline/checks/registry.ts", from: "const names = registeredNames(row.name);", to: "const names = [row.name];", run: UNIT("tests/checks.test.ts") },
   { id: "sebi-asof-must-agree", file: "lib/registry/ingest.ts", from: "if (r.publisherAsOf && input.statedAsOf && r.publisherAsOf !== input.statedAsOf) {", to: "if (false) {", run: UNIT("tests/registry-xls.test.ts") },
+  { id: "eval-voice-origin-stt", file: "lib/eval/run.ts", from: '    texts = [heard.text];\n    origin = "stt";', to: "    texts = [heard.text];", run: UNIT("tests/eval-run.test.ts") },
+  { id: "eval-stt-cache-no-errors", file: "lib/eval/cache.ts", from: "    const out = await this.inner.transcribe(bytes, mime);\n", to: '    const out = await this.inner.transcribe(bytes, mime).catch(() => ({ text: "" }));\n', run: UNIT("tests/eval-cache.test.ts") },
   { id: "g8-spoken-sebi-stt-only", file: "lib/pipeline/extract.ts", from: `if (origin === "stt") extractSpokenSebi(text, inputs);`, to: "extractSpokenSebi(text, inputs);", run: UNIT("tests/extract.test.ts") },
 ];
 

@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { parseEnv } from "../lib/env";
 import { leakageChecks, sourceText, splitHash, type EvalItem } from "../lib/eval/dataset";
-import { CachingEmbedder, CachingProvider } from "../lib/eval/cache";
+import { CachingEmbedder, CachingProvider, CachingSttEngine } from "../lib/eval/cache";
 import { DATASET_DIR, loadEval } from "../lib/eval/load";
 import { caught, groupRates, headline, headlineRows, percentile, provenance, rate, rateOf, reliabilityTable, strict, type Cfg, type Row } from "../lib/eval/metrics";
 import { applyReview, parseCsv, reviewSheet, toCsv } from "../lib/eval/review";
@@ -28,6 +28,7 @@ import { BOUND_MEDIUM, BOUND_STRONG } from "../lib/pipeline/checks/scripts";
 import { safeHop } from "../lib/security/ssrf";
 import { llmProviders, visionProviders } from "../lib/llm/providers";
 import { COMPILED_LIBRARY } from "../lib/server/scripts";
+import { sttEngines } from "../lib/voice/config";
 
 const NAMESPACE = "eval-v1";
 const root = join(import.meta.dirname, "..");
@@ -79,6 +80,8 @@ const providers = wrap(llmProviders(env));
 const vision = wrap(visionProviders(env));
 const embedder = new CachingEmbedder(new GeminiEmbedder({ apiKey: env.GEMINI_API_KEY!, model: env.GEMINI_EMBED_MODEL!, dims: COMPILED_LIBRARY.dims, maxRetries: 6 }), { dir: cacheDir, namespace: NAMESPACE });
 const scripts = new MemoryScriptMatcher(COMPILED_LIBRARY, embedder);
+// Voice items: the channels' engines (Sarvam, then Gemini audio), transcripts cached; none configured → those items error.
+const stt = sttEngines(env).map((e) => new CachingSttEngine(e, { dir: cacheDir, namespace: NAMESPACE }));
 clearTacticCache(); // §12.1a.4: never reuse an in-process cache filled outside this run
 const byId = new Map(ev.items.map((i) => [i.id, i]));
 if (values.limit !== undefined && !/^[1-9][0-9]*$/.test(values.limit)) fail("--limit must be a positive integer");
@@ -94,6 +97,7 @@ for (const [n, it] of todo.entries()) {
     o = await runItem(it, byId, {
       providers, visionProviders: vision, scripts, registry: EMPTY_REGISTRY_STORE, fetch: (i, init) => fetch(i, init), hop: safeHop,
       safeBrowsingKey: env.SAFE_BROWSING_API_KEY, readImage: (p) => new Uint8Array(readFileSync(join(root, DATASET_DIR, p))),
+      sttEngines: stt, readAudio: (p) => new Uint8Array(readFileSync(join(root, DATASET_DIR, p))),
     });
   } catch (e) {
     console.error(`eval: ${it.id} threw ${e instanceof Error ? e.name : "unknown"}`);
@@ -122,7 +126,7 @@ const rows: Row[] = todo.map((it, k) => {
     id: it.id, set: it.set, label: it.label, scamType: it.scam_type, lang: it.lang, inputType: it.input_type, partition: part(it), confirmed: it.label_provenance !== "pending:owner",
     adversarialKind: it.adversarial_kind, verdicts: o.verdicts, incomplete: o.incomplete, contradictions: o.contradictions, confirmAsked: o.confirmAsked,
     capReasonsOnHard: o.capReasonsOnHard, hardEvidence: o.hardEvidence, sebiClaimWithoutNumber: o.sebiClaimWithoutNumber, floorVerdict: o.floor?.verdict,
-    floorReasons: o.floor?.reasons, modelAdjusted: o.modelAdjusted, error: o.error, latencyMs: o.cold ? o.systemMs : undefined, llm: o.llm, ocr: o.ocr, bestScriptSimilarity: o.bestScriptSimilarity,
+    floorReasons: o.floor?.reasons, modelAdjusted: o.modelAdjusted, error: o.error, latencyMs: o.cold ? o.systemMs : undefined, llm: o.llm, ocr: o.ocr, stt: o.stt, bestScriptSimilarity: o.bestScriptSimilarity,
   };
 });
 
@@ -147,7 +151,7 @@ p(`- Items: ${todo.length} (test ${test.length}, tune ${rows.length - test.lengt
 p(`- Split: \`eval/dataset/split.json\` sha256 ${splitHash(ev.split)} (frozen ${ev.lock!.frozen_at}, ${ev.lock!.changes.length} logged changes). Proportion: ${ev.split.proportion}`);
 p(`- Leakage pre-checks (§12.1a): passed. Script library ${COMPILED_LIBRARY.libraryVersion} (${ev.library.length} rows, ${COMPILED_LIBRARY.embeddingModel}); no eval source group is in the library.`);
 p(`- Versions: pipeline ${versions?.pipelineVersion ?? "n/a"}, fusion ${FUSION_VERSION}, prompt ${versions?.promptVersion ?? "n/a"}, baseline prompt ${BASELINE_PROMPT_VERSION}, LLM ${versions?.llm ? `${versions.llm.provider}/${versions.llm.modelId}` : "n/a"}, embeddings ${env.GEMINI_EMBED_MODEL}.`);
-p(`- Registry snapshots: **none** (hosted registries not applied, B5); SEBI/RBI lookups ran against an empty store, so those checks could not complete. URL checks (redirects, RDAP, Safe Browsing) ran live.`);
+p(`- Registry snapshots: **none**: the eval uses an empty registry store (it is not wired to the hosted SEBI/RBI snapshots, live since 2026-12-14), so those checks end in ERROR and coverage is incomplete. Even when wired, their NO_MATCH stays untrusted until the sources are verified (C8). URL checks (redirects, RDAP, Safe Browsing) ran live.`);
 const st = stats();
 p(`- LLM cache namespace \`${NAMESPACE}\` (eval/.cache, never the dev/prod cache): ${st.hits} hits, ${st.misses} misses, ${st.errors} provider errors (${Object.entries([...providers, ...vision].reduce((m, p) => { for (const [k, n] of Object.entries(p.errorCodes)) m[k] = (m[k] ?? 0) + n; return m; }, {} as Record<string, number>)).map(([k, n]) => `${k} ${n}`).join(", ") || "none"}; a failed provider falls back to the next), ${Math.round(st.backoffMs / 1000)} s of 429 backoff. Embedding cache: ${embedder.stats.hits} hits, ${embedder.stats.misses} misses.`);
 const dead = [...providers, ...vision].filter((x) => x.exhausted).map((x) => x.modelId);
@@ -233,6 +237,8 @@ for (const [name, pts] of [["LLM tactic analysis", llmPts], ["Screenshot OCR", o
 const ratios = test.filter((r) => r.ocr).map((r) => r.ocr!.charRatio);
 p();
 p(`OCR character agreement (1 − edit distance / length): p10 ${f3(percentile(ratios, 10))}, p50 ${f3(percentile(ratios, 50))}, min ${f3(ratios.length ? Math.min(...ratios) : null)}.`);
+const sttRatios = test.filter((r) => r.stt).map((r) => r.stt!.charRatio);
+p(`Voice transcript agreement with the source text (same measure; STT returns no confidence, so no calibration table): p10 ${f3(percentile(sttRatios, 10))}, p50 ${f3(percentile(sttRatios, 50))}, min ${f3(sttRatios.length ? Math.min(...sttRatios) : null)} (n=${sttRatios.length}; exact ${test.filter((r) => r.stt?.exact).length}, fell back to Gemini ${test.filter((r) => r.stt?.fellBack).length}).`);
 p();
 p("## Diagnostics (no threshold is imposed, §12.1a.1)");
 const dist = (xs: number[]) => (xs.length ? `p10 ${f3(percentile(xs, 10))} · p50 ${f3(percentile(xs, 50))} · p90 ${f3(percentile(xs, 90))} · max ${f3(Math.max(...xs))} (n=${xs.length})` : "n/a");
@@ -252,7 +258,7 @@ p();
 p("No bound, weight, keyword list or prompt was changed for this run. Any proposal from these numbers goes to the progress log (docs/IMPLEMENTATION_PLAN.md §C) and needs the owner's decision; it must use tune data only.");
 p();
 p("## Not covered");
-p("- Voice-note items (§12.2 per-input-type voice): none in the dataset yet; the runner reports them as unsupported.");
+p("- Voice notes are synthetic: Sarvam Bulbul TTS renders of eval texts (scripts/render-voice.mts), one clean studio voice per language, no background noise, no real callers. Real recordings would be harder.");
 p("- Screenshots are System.Drawing renders of a WhatsApp-like chat (no real-device photos of screens).");
 p("- SEBI-number misread items with real registration numbers: no verified SEBI snapshot is loaded (B6), so they were not built.");
 p("- Time to guardian alert (needs the guardian loop with real channels).");

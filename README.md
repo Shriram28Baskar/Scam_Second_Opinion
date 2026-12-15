@@ -81,38 +81,42 @@ flowchart LR
 
 ## Evaluation
 
-`npm run eval` runs the 392-item dataset (`eval/dataset`) with leakage checks (§12.1a), an ablation and every §12.2
-metric, and writes [`eval/report.md`](eval/report.md). The split is frozen (`split.json` + `split.lock.json`) and any
-tuning looks at the `tune` partition only.
+`npm run eval` runs the 404-item dataset (`eval/dataset`: text, screenshots and synthetic voice notes) with leakage
+checks (§12.1a), an ablation and every §12.2 metric, and writes [`eval/report.md`](eval/report.md). The split is frozen
+(`split.json` + `split.lock.json`) and any tuning looks at the `tune` partition only.
 
-> **Partial run: 190 of 392 items.** The Gemini free tier's daily quota ran out; the run resumes from its cache after
-> each reset. Headline numbers use **confirmed labels only** (34 test items so far). The 152 hand-written benign and
-> adversarial labels are awaiting the owner's review, so false-alarm rates are not reported yet.
+> **Complete run, partial labels (2026-12-15).** All 404 items ran (free tier, from cache across quota resets).
+> Headline numbers use **confirmed labels only**: 194 test items, all source-attested scams. The 156 hand-written
+> benign and adversarial labels are awaiting the owner's review, so **false-alarm rates are not reported yet**.
 
 | Metric (test, confirmed labels) | Full system | Target (§12.3) |
 |---|---|---|
-| Recall on scams (SCAM + LIKELY + CAN'T VERIFY) | 100.0% (34/34) | ≥ 95% |
-| Strict recall (SCAM + LIKELY) | 88.2% (30/34) | — |
-| Novel-script safety (held-out types not "no signs") | 100.0% (28/28) | ≥ 90% |
+| Recall on scams (SCAM + LIKELY + CAN'T VERIFY) | 100.0% (194/194) | ≥ 95% |
+| Strict recall (SCAM + LIKELY) | 97.9% (190/194) | — |
+| Novel-script safety (held-out types not "no signs") | 100.0% (29/29) | ≥ 90% |
+| Recall per input type | text 148/148, screenshot 42/42, voice 4/4 | — |
 | False alarms per 100 benign | not yet (no confirmed benign labels) | ≤ 5 |
 | Recall drop vs English | hi/Hinglish 0.0 pts, ta/Tanglish 0.0 pts | < 5 pts |
+| Reply latency p50 / p95 (cold cache, n=177, first run) | 3.3 s / 10.3 s | p95 < 12 s |
 
 Ablation (same items):
 
 | Config | Recall | Strict recall | Novel safety |
 |---|---|---|---|
-| (a) plain "is this a scam?" prompt | 100.0% (30/30, 4 errors) | 100.0% | 100.0% |
-| (b) + deterministic checks, no scripts | 100.0% | 58.8% | 100.0% |
-| (c) + script similarity | 100.0% | 88.2% | 100.0% |
-| (d) full system (+ confirm answers) | 100.0% | 88.2% | 100.0% |
-| (d′) FLOOR₀ (no model content at all) | 8.8% | 2.9% | 7.1% |
+| (a) plain "is this a scam?" prompt | 100.0% | 100.0% | 100.0% |
+| (b) + deterministic checks, no scripts | 100.0% | 72.2% | 100.0% |
+| (c) + script similarity | 100.0% | 97.9% | 100.0% |
+| (d) full system (+ confirm answers) | 100.0% | 97.9% | 100.0% |
+| (d′) FLOOR₀ (no model content at all) | 7.2% | 3.1% | 3.4% |
 
-How to read it honestly: on these 34 items a plain prompt already catches every scam; the pipeline's value is that its
+How to read it honestly: on these items a plain prompt already catches every scam; the pipeline's value is that its
 SCAM verdicts carry checkable proof and that it can't be talked down. Its cost shows up in false alarms, which aren't
-measured yet: on the *provisional* benign labels the full system raised about 50 alarms per 100 benign messages,
-mostly CAN'T VERIFY because unverified sources and an empty registry store leave coverage incomplete. Script similarity
-is **off** in production until its bounds are calibrated on the tune partition (100% of benign test messages currently
-cross the 0.75 bound).
+measured yet: on the *provisional* benign labels the full system raised **50 alarms per 100 benign messages** (a plain
+prompt: 16), mostly CAN'T VERIFY because unverified sources and the eval's empty registry store leave coverage
+incomplete, and 2 SCAM verdicts on one Tamil delivery-OTP notice (text and its voice copy). Script similarity is **off**
+in production: at today's 0.75 bound it flags every tune benign message
+([proposal](docs/proposals/script-similarity-bounds.md)). Voice notes are clean synthetic TTS, so real recordings
+will do worse than 4/4.
 
 ## Running it
 
@@ -180,10 +184,11 @@ Rotate in the provider's console first, then update `.env.local` / Vercel env an
   throughput: when they run out, tactic analysis fails, coverage becomes incomplete and a message the rules can't
   prove is reported as at least CAN'T VERIFY, never as NO SIGNS FOUND.
 - **Sources not yet verified** by a person, so SEBI, RBI, Safe Browsing and look-alike evidence is capped (C8) and a
-  message with a link can't reach NO SIGNS FOUND. The registers are loaded (2026-12-14: SEBI IA, RA and PMS lists;
-  RBI's alert list as of 2025-11-19); the SEBI broker list isn't yet, because 25 broker numbers carry different
-  names on different exchanges.
-- **Eval incomplete** (190/392) and benign labels unreviewed; no false-alarm rate yet.
+  message with a link can't reach NO SIGNS FOUND. The registers are loaded (SEBI IA, RA, PMS and broker lists as on
+  14 Dec 2026; RBI's alert list as of 2025-11-19). A broker that SEBI lists under two names (one per exchange)
+  matches either name.
+- **Benign labels unreviewed**, so there is no false-alarm rate yet; provisional numbers point to many CAN'T VERIFY
+  answers on legitimate messages until the sources are verified.
 - **Hindi and Tamil text is machine-drafted** and needs a native speaker's review.
 - **Not built:** case-thread escalation (§6.6), community indicators (§6.3a.9), the guardian dashboard; callback
   verification (§7.4) is planned after the demo.

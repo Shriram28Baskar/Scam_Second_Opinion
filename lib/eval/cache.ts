@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { EMBED_TASK_FORMAT, type Embedder } from "../llm/embed";
 import { LlmError, type LlmProvider, type LlmRequest, type LlmResponse } from "../llm/provider";
 import { decodeVector, encodeVector } from "../scripts/matcher";
+import type { AudioMime, SttEngine } from "../voice/stt";
 
 const sha = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
@@ -128,5 +129,45 @@ export class CachingEmbedder implements Embedder {
       writeFileSync(this.file, JSON.stringify(Object.fromEntries(this.map)));
     }
     return keys.map((k) => decodeVector(this.map.get(k)!));
+  }
+}
+
+/**
+ * Voice-note transcripts on disk (eval only), keyed by engine, model and the audio bytes. A failure is never
+ * cached: the error is thrown and the next run retries. Routing limits (accepts, maxSeconds) pass through, so
+ * transcribeAudio routes exactly as it would with the bare engine.
+ */
+export class CachingSttEngine implements SttEngine {
+  readonly name: SttEngine["name"];
+  readonly modelId: string;
+  readonly maxSeconds?: number;
+  inner: SttEngine;
+  dir: string;
+  stats = { hits: 0, misses: 0 };
+
+  constructor(inner: SttEngine, o: Pick<CacheOptions, "dir" | "namespace">) {
+    this.inner = inner;
+    this.name = inner.name;
+    this.modelId = inner.modelId;
+    this.maxSeconds = inner.maxSeconds;
+    this.dir = join(o.dir, o.namespace, "stt");
+    mkdirSync(this.dir, { recursive: true });
+  }
+
+  accepts(mime: AudioMime): boolean {
+    return this.inner.accepts(mime);
+  }
+
+  async transcribe(bytes: Uint8Array, mime: AudioMime): Promise<{ text: string; languageCode?: string }> {
+    const audio = createHash("sha256").update(bytes).digest("hex");
+    const file = join(this.dir, sha([this.inner.name, this.inner.modelId, mime, audio]) + ".json");
+    if (existsSync(file)) {
+      this.stats.hits++;
+      return JSON.parse(readFileSync(file, "utf8")) as { text: string; languageCode?: string };
+    }
+    this.stats.misses++;
+    const out = await this.inner.transcribe(bytes, mime);
+    writeFileSync(file, JSON.stringify({ text: out.text, ...(out.languageCode ? { languageCode: out.languageCode } : {}) }));
+    return out;
   }
 }

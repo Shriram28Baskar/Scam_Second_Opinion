@@ -117,6 +117,18 @@ describe("retention environment (G2, §11)", () => {
   });
 });
 
+describe("privacy contact (M8, DPDP grievance contact)", () => {
+  it("PRIVACY_CONTACT is optional; when set it must be one plain email address", () => {
+    expect(parseEnv({}).PRIVACY_CONTACT).toBeUndefined();
+    expect(parseEnv({ PRIVACY_CONTACT: "" }).PRIVACY_CONTACT).toBeUndefined();
+    expect(parseEnv({ PRIVACY_CONTACT: " privacy@example.org " }).PRIVACY_CONTACT).toBe("privacy@example.org");
+    // Anything that could break out of a mailto: link or carry extra headers is refused.
+    for (const bad of ["not-an-email", "a@b", "x@example.org?cc=y@example.org", "javascript:alert(1)@x.org", "a b@example.org", "<a@example.org>", "a@example.org,b@example.org"]) {
+      expect(() => parseEnv({ PRIVACY_CONTACT: bad }), bad).toThrow(/PRIVACY_CONTACT/);
+    }
+  });
+});
+
 describe("script-similarity environment (Day 6, §6.3)", () => {
   const lib = { libraryVersion: "scripts-0000000000000001", embeddingModel: "gemini-embedding-2", dims: 2, taskFormat: "sentence-similarity-v1", rows: [] };
   const on = { GEMINI_API_KEY: "g", GEMINI_EMBED_MODEL: "gemini-embedding-2", SCRIPT_SIMILARITY: "on" };

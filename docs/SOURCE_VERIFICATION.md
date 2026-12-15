@@ -39,8 +39,10 @@ Today no message containing a link can ever be NO_SIGNS_FOUND, and a real Safe B
 
 ## 3. SEBI register: `SEBI_REG_NOT_FOUND` can prove a scam (the headline demo)
 
-**Ingested 2026-12-14** from your downloads: IA 1,108, RA 2,473, PMS 544 rows, active on the Mumbai project, dated
-14 Dec 2026 from each file's title. Brokers not yet (see the plan log). Today a made-up number gives
+**Ingested** from your downloads: IA 1,108, RA 2,473, PMS 544 rows (2026-12-14) and brokers 1,477 rows (2026-12-15,
+snapshot `37815415…`), active on the Mumbai project, dated 14 Dec 2026 from each file's title. 13 broker numbers are
+stored with two names (`A | B`): SEBI lists them under different names on different exchanges. Spot-check
+`INZ000157633` (ISS Enterprise / Daily Gong Financial Services) against SEBI's page. Today a made-up number gives
 `SEBI_REG_NOT_FOUND` at MEDIUM only, because this source is unverified; verifying it makes that proof (SCAM).
 
 | Entry | What to confirm | Primary link |

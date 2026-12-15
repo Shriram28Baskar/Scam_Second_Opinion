@@ -5,7 +5,8 @@ import { mkdtempSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CachingEmbedder, CachingProvider } from "../lib/eval/cache";
+import { CachingEmbedder, CachingProvider, CachingSttEngine } from "../lib/eval/cache";
+import { SttError, type AudioMime, type SttEngine } from "../lib/voice/stt";
 import { LlmError, type LlmProvider, type LlmRequest } from "../lib/llm/provider";
 
 class FakeProvider implements LlmProvider {
@@ -101,5 +102,51 @@ describe("eval embedding cache", () => {
     const inner = { model: "e1", dims: 2, embed: async (t: string[]) => t.map(() => new Float32Array([1, 0])) };
     const e = new CachingEmbedder(inner, { dir: d, namespace: "n" });
     expect(e.file).toContain(createHash("sha256").update(JSON.stringify(["e1", 2, EMBED_TASK_FORMAT])).digest("hex").slice(0, 16));
+  });
+});
+
+describe("eval STT cache", () => {
+  const audio = (n: number) => new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, n]);
+  class FakeStt implements SttEngine {
+    readonly name = "sarvam" as const;
+    readonly modelId: string;
+    readonly maxSeconds = 30;
+    calls = 0;
+    fail: string[];
+    constructor(modelId = "stt-1", fail: string[] = []) {
+      this.modelId = modelId;
+      this.fail = fail;
+    }
+    accepts(mime: AudioMime) {
+      return mime === "audio/mpeg";
+    }
+    async transcribe(b: Uint8Array) {
+      this.calls++;
+      const f = this.fail.shift();
+      if (f) throw new SttError(f);
+      return { text: `heard ${b[11]}`, languageCode: "en-IN" };
+    }
+  }
+  it("caches transcripts by engine, model and audio bytes; keeps the engine's routing limits", async () => {
+    const d = dir();
+    const s = new FakeStt();
+    const c = new CachingSttEngine(s, { dir: d, namespace: "eval-v1" });
+    expect(c.name).toBe("sarvam");
+    expect(c.maxSeconds).toBe(30);
+    expect(c.accepts("audio/ogg")).toBe(false);
+    expect(await c.transcribe(audio(1), "audio/mpeg")).toEqual({ text: "heard 1", languageCode: "en-IN" });
+    expect(await c.transcribe(audio(1), "audio/mpeg")).toEqual({ text: "heard 1", languageCode: "en-IN" });
+    expect(s.calls).toBe(1);
+    await c.transcribe(audio(2), "audio/mpeg");
+    expect(s.calls).toBe(2);
+    await new CachingSttEngine(new FakeStt("stt-2"), { dir: d, namespace: "eval-v1" }).transcribe(audio(1), "audio/mpeg");
+    expect(c.stats).toEqual({ hits: 1, misses: 2 });
+  });
+  it("never caches a failure: the error is thrown and the next call retries", async () => {
+    const s = new FakeStt("stt-1", ["RATE_LIMITED"]);
+    const c = new CachingSttEngine(s, { dir: dir(), namespace: "eval-v1" });
+    await expect(c.transcribe(audio(1), "audio/mpeg")).rejects.toMatchObject({ code: "RATE_LIMITED" });
+    expect(await c.transcribe(audio(1), "audio/mpeg")).toMatchObject({ text: "heard 1" });
+    expect(s.calls).toBe(2);
   });
 });

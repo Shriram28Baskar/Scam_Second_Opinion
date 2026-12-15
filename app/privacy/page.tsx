@@ -12,8 +12,8 @@ export const metadata: Metadata = {
 // lib/llm/gemini.ts store:false, lib/server/checkRecords.ts, lib/server/retention.ts, migration 0001
 // share_raw_content default false). Change the code and this page together.
 const UPDATED = "14 December 2026";
-// The owner supplies the privacy contact (DPDP Act 2023). Until then the page says so plainly.
-const CONTACT_EMAIL: string | null = null;
+// The owner supplies the privacy contact (DPDP Act 2023) in PRIVACY_CONTACT; validated in lib/env.ts as one plain
+// address. Unset, the page says plainly that a contact will be added before launch.
 
 type Provider = { name: string; gets: string; why: string; note?: React.ReactNode };
 
@@ -58,6 +58,7 @@ const OUTSIDE: Provider[] = [
 export default function PrivacyPage() {
   // The same setting the retention job uses (lib/server/retention.ts), so the page cannot drift from it.
   const days = getEnv().DATA_RETENTION_DAYS;
+  const contactEmail = getEnv().PRIVACY_CONTACT ?? null;
   return (
     <div className="site">
       <a className="skip" href="#content">
@@ -223,9 +224,9 @@ export default function PrivacyPage() {
 
           <section id="contact" aria-labelledby="contact-heading">
             <h2 id="contact-heading" className="pv-h2">Contact</h2>
-            {CONTACT_EMAIL ? (
+            {contactEmail ? (
               <p>
-                For a privacy question or complaint, write to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. If we don&apos;t
+                For a privacy question or complaint, write to <a href={`mailto:${contactEmail}`}>{contactEmail}</a>. If we don&apos;t
                 resolve it, you can complain to the Data Protection Board of India.
               </p>
             ) : (

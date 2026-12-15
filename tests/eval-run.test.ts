@@ -5,6 +5,7 @@ import type { EvalItem } from "../lib/eval/dataset";
 import { EMPTY_REGISTRY_STORE } from "../lib/pipeline/checks/registry";
 import type { LlmProvider, LlmRequest } from "../lib/llm/provider";
 import type { ScriptMatcher } from "../lib/scripts/matcher";
+import type { SttEngine } from "../lib/voice/stt";
 
 const tacticsJson = (risk: number) => JSON.stringify({ tactics: [], scam_type: risk >= 0.5 ? "unknown" : "none", risk: risk * 100, confidence: 0.8, claimed_entities: [], ...(risk < 0.5 ? { benign_explanation: "ordinary message" } : {}) });
 class Fake implements LlmProvider {
@@ -73,6 +74,41 @@ describe("runItem", () => {
     const misread = await runItem(shot, byId, deps(new Fake("scam", 0.1, "Electricity bill pending. Install the app from https://pay-bi11-now.example/eb.apk to pay today")));
     expect(misread.ocr?.exact).toBe(false);
     expect(misread.confirmAnswers).toEqual(expect.arrayContaining([expect.stringMatching(/:REJECTED$/)]));
+  });
+  it("voice: transcribes the audio, analyses it as stt (confirm question answered against the source text)", async () => {
+    const parentText = "Electricity bill pending. Install the app from https://pay-bill-now.example/eb.apk to pay today";
+    const parent = item({ text: parentText });
+    const voice = item({ id: "ev-voice-001", text: undefined, input_type: "voice", audio_path: "audio/ev-voice-001.mp3", derived_from: "ev-scam-001", derivation: "render" });
+    const heard: Uint8Array[] = [];
+    const stt = (transcript: string): SttEngine => ({
+      name: "sarvam", modelId: "stt-x", accepts: () => true,
+      transcribe: async (b) => (heard.push(b), { text: transcript, languageCode: "en-IN" }),
+    });
+    const mp3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const p = new Fake("scam", 0.1);
+    const o = await runItem(voice, new Map([[parent.id, parent]]), { ...deps(p), sttEngines: [stt(parentText)], readAudio: () => mp3 });
+    expect(heard).toHaveLength(1);
+    expect(o.error).toBeUndefined();
+    expect(o.stt).toMatchObject({ provider: "sarvam", exact: true, charRatio: 1 });
+    expect(o.verdicts.a).toBe("LIKELY_SCAM"); // the baseline gets the same transcript
+    expect(p.seen.some((r) => r.input.includes("pay-bill-now.example"))).toBe(true);
+    expect(o.confirmAnswers).toEqual(expect.arrayContaining([expect.stringMatching(/:CONFIRMED$/)]));
+    // A misheard value is answered No, as a careful listener would.
+    const misheard = await runItem(voice, new Map([[parent.id, parent]]), { ...deps(new Fake("scam", 0.1)), sttEngines: [stt(parentText.replace("pay-bill-now", "pay-bi11-now"))], readAudio: () => mp3 });
+    expect(misheard.stt?.exact).toBe(false);
+    expect(misheard.confirmAnswers).toEqual(expect.arrayContaining([expect.stringMatching(/:REJECTED$/)]));
+  });
+  it("voice: no STT configured or a failed transcript is an error, never a verdict", async () => {
+    const parent = item();
+    const voice = item({ id: "ev-voice-001", text: undefined, input_type: "voice", audio_path: "audio/ev-voice-001.mp3", derived_from: "ev-scam-001", derivation: "render" });
+    const mp3 = () => new Uint8Array([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const none = await runItem(voice, new Map([[parent.id, parent]]), { ...deps(new Fake()), readAudio: mp3 });
+    expect(none.error).toBe("stt:STT_NOT_CONFIGURED");
+    expect(none.verdicts.d).toBeNull();
+    const failing: SttEngine = { name: "sarvam", modelId: "x", accepts: () => true, transcribe: async () => ({ text: "  " }) };
+    const silent = await runItem(voice, new Map([[parent.id, parent]]), { ...deps(new Fake()), sttEngines: [failing], readAudio: mp3 });
+    expect(silent.error).toBe("stt:NO_SPEECH_FOUND");
+    expect(silent.verdicts.a).toBeNull();
   });
   it("records an unreadable screenshot as an error, never as a verdict", async () => {
     const parent = item();

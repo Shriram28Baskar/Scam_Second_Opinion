@@ -14,6 +14,7 @@ import { normalizeText } from "../pipeline/normalize";
 import { redact } from "../security/redact";
 import { maxVerdict, VERDICT_ORDER, type AnalysisResult, type Confirmation, type Verdict } from "../pipeline/types";
 import type { ScriptMatcher } from "../scripts/matcher";
+import { transcribeAudio, type SttEngine } from "../voice/stt";
 import { sourceText, type EvalItem } from "./dataset";
 
 export const BASELINE_PROMPT_VERSION = "baseline-isscam-1.0.0";
@@ -29,6 +30,9 @@ export interface RunDeps extends Omit<AnalyzeDeps, "scripts"> {
   visionProviders: LlmProvider[];
   scripts?: ScriptMatcher;
   readImage: (imagePath: string) => Uint8Array;
+  /** Voice items: STT engines in routing order (Sarvam, then Gemini), as on the channels. None → the item errors. */
+  sttEngines?: SttEngine[];
+  readAudio?: (audioPath: string) => Uint8Array;
 }
 
 type Cfg = "a" | "b" | "c" | "d" | "d0";
@@ -53,6 +57,8 @@ export interface ItemOutcome {
   sebiClaimWithoutNumber: boolean;
   llm?: { risk: number; confidence: number; status: string };
   ocr?: { confidence: number; exact: boolean; charRatio: number };
+  /** Voice items: how close the transcript is to the source text the audio was rendered from. */
+  stt?: { provider: string; fellBack: boolean; exact: boolean; charRatio: number };
   latencyMs?: number;
   /** The reply path only: vision (screenshots) + the full analysis, summed over parts. Includes any 429 waits. */
   systemMs?: number;
@@ -93,7 +99,7 @@ export async function runItem(it: EvalItem, byId: Map<string, EvalItem>, deps: R
 
   let texts: string[];
   let systemMs = 0;
-  let origin: "message_text" | "ocr" = "message_text";
+  let origin: "message_text" | "ocr" | "stt" = "message_text";
   let truth: string | undefined;
   if (it.input_type === "screenshot") {
     truth = sourceText(it, byId);
@@ -115,8 +121,21 @@ export async function runItem(it: EvalItem, byId: Map<string, EvalItem>, deps: R
     texts = [vision.text];
     origin = "ocr";
   } else if (it.input_type === "voice") {
-    out.error = "voice items are not supported by this runner yet";
-    return out;
+    // Same path as a voice note on the channels: transcribe, then analyse as origin "stt" (C3: values heard in
+    // audio are unconfirmed until the confirm question). The baseline (a) gets the same transcript as text.
+    truth = sourceText(it, byId);
+    const s0 = Date.now();
+    const heard = deps.readAudio ? await transcribeAudio(deps.readAudio(it.audio_path!), {}, deps.sttEngines ?? []) : ({ ok: false, code: "STT_NOT_CONFIGURED" } as const);
+    systemMs += Date.now() - s0;
+    if (!heard.ok) {
+      out.error = `stt:${heard.code}`;
+      out.latencyMs = Date.now() - started;
+      return out;
+    }
+    const ratio = charRatio(heard.text, truth ?? "");
+    out.stt = { provider: heard.provider, fellBack: heard.fellBack, exact: ratio === 1, charRatio: ratio };
+    texts = [heard.text];
+    origin = "stt";
   } else {
     texts = it.parts ?? [it.text!];
     out.parts = texts.length;

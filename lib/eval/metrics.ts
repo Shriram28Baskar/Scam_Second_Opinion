@@ -28,6 +28,7 @@ export interface Row {
   latencyMs?: number;
   llm?: { risk: number; confidence: number; status: string };
   ocr?: { confidence: number; exact: boolean; charRatio: number };
+  stt?: { provider: string; fellBack: boolean; exact: boolean; charRatio: number };
   bestScriptSimilarity?: number;
 }
 export interface Rate {

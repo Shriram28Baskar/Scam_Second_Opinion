@@ -187,3 +187,7 @@ ev-benign-097,benign,hand_written,tanglish,text,benign,,benign_social,"Bus late 
 ev-benign-098,benign,hand_written,en,text,benign,,benign_family_money,"Beta I've sent 2,000 to your account for books. Tell me when you get it.",,,
 ev-benign-099,benign,hand_written,tanglish,text,benign,,benign_order_update,"Amazon parcel vandhuduchu, neenga order panna shoes dhaan.",,,
 ev-benign-100,benign,hand_written,tanglish,text,benign,,benign_courier,"Speed post vandhirukku unga perla, naan vaangi vechirukken.",,,
+ev-voice-007,benign,render,en,voice,benign,,benign_bank_otp,[voice of ev-benign-002] Your OTP for login to SBI YONO is 773201. Never share your OTP with anyone. SBI never asks for OTP over call.,,,
+ev-voice-008,benign,render,hi,voice,benign,,benign_upi_credit,"[voice of ev-benign-012] आपके खाते XX1234 में UPI से 2,000 रुपये जमा हुए। भेजने वाला: सुरेश कुमार। शेष राशि 18,240.55 रुपये।",,,
+ev-voice-009,benign,render,ta,voice,benign,,benign_order_update,[voice of ev-benign-023] உங்கள் ஃப்ளிப்கார்ட் ஆர்டர் இன்று டெலிவரிக்கு வருகிறது. பொருள் கிடைத்ததும் மட்டும் டெலிவரி நபரிடம் OTP சொல்லுங்கள்.,,,
+ev-voice-010,benign,render,en,voice,benign,,benign_courier,[voice of ev-benign-054] Blue Dart: shipment 81234567 will be delivered today. The courier may call before arrival.,,,

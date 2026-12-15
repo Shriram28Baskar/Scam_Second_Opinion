@@ -97,6 +97,14 @@ const EnvSchema = z.object({
   GUARDIAN_TICK_SECRET: optionalSecret.refine((v) => v === undefined || /^[A-Za-z0-9_-]{24,256}$/.test(v), "24-256 chars of A-Z a-z 0-9 _ -"),
   /** §11: stored (redacted) checks, cases and alerts are deleted after this many days (G2). */
   DATA_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+  /**
+   * M8: the privacy/grievance contact shown on /privacy (DPDP Act 2023). Optional: unset, the page says a contact
+   * will be added before launch. One plain address only, since it goes into a mailto: link.
+   */
+  PRIVACY_CONTACT: optionalSecret.refine(
+    (v) => v === undefined || (v.length <= 254 && /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,24}$/.test(v)),
+    "one plain email address",
+  ),
 });
 
 /** "en:en,hi:hi,ta:ta" → per-language template codes; missing languages fall back to the en code. */
