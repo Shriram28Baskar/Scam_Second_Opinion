@@ -2,8 +2,10 @@
 
 > **2026-12-15: deployed.** Production (Vercel Hobby, functions in Mumbai `bom1`):
 > https://scam-second-opinion-two.vercel.app. Web UI, Telegram and WhatsApp were tested live end to end, and the
-> guardian tick runs every 2 minutes from an external pinger. Still parked: WhatsApp template `scam_alert_v2` (in
-> review at Meta; `WHATSAPP_ALERT_TEMPLATE` unset in Production). Details: `docs/IMPLEMENTATION_PLAN.md` log,
+> guardian tick runs every 2 minutes from an external pinger. WhatsApp template `scam_alert_v2` (`en`, Utility)
+> is approved and live in Production, so English guardian alerts also reach guardians outside the 24-hour window
+> (`WHATSAPP_ALERT_TEMPLATE_LANGS=en:en`; hi/ta guardians get the English template). Parked: hi/ta template
+> translations (not submitted at Meta). Details: `docs/IMPLEMENTATION_PLAN.md` log,
 > 2026-12-15. The sections below are the 2026-12-02 snapshot and are partly out of date.
 
 ## What works now
