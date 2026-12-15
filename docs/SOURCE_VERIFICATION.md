@@ -1,5 +1,18 @@
 # Source verification checklist (owner only)
 
+> **Status (2026-12-15): every source the demo relies on is verified by the owner.** SEBI register, RBI alert list,
+> Safe Browsing, RDAP, 31 brand domains, 16 URL shorteners, 7 `.bank.in` alias domains (SBI, HDFC, ICICI, Axis,
+> Kotak, Canara, PNB) and both rule bases. **Open:** Bank of Baroda's `.bank.in` domain (unanswered, see §1) and the
+> scam-script library and its advisories (§5; the feature is off in production). Each section starts with what was
+> verified; the tables below each one are the original checklist, and sentences starting "Today…" describe the state
+> before verification.
+>
+> **Contents:** [§1 Link checks](#1-link-checks-lets-a-message-with-a-link-reach-no-warning-signs-about-15-min) ·
+> [§2 RBI](#2-rbi-alert-list-rbi_alert_list_hit-can-count-as-proof-about-10-min) ·
+> [§3 SEBI](#3-sebi-register-sebi_reg_not_found-can-prove-a-scam-the-headline-demo) ·
+> [§4 Rule bases](#4-rule-bases-datarulesrule_basisjson) ·
+> [§5 Script library](#5-scam-script-library-and-eval-sources-lower-priority)
+
 Spec §6.3a.3 and rule C8: evidence from a source or rule that is not verified **by a person** is capped (it can't
 prove a scam, and its "no match" doesn't count as a completed check). Code never sets `verified`. This list is in
 the order that unlocks the most for the demo.
@@ -50,7 +63,8 @@ in `data/manifest.json`; a changed file without a new manifest makes its checks 
   answers.
 
 
-Today no message containing a link can ever be NO_SIGNS_FOUND, and a real Safe Browsing hit gives only CAN'T VERIFY.
+*Before verification (historical):* no message containing a link could be NO_SIGNS_FOUND, and a real Safe Browsing
+hit gave only CAN'T VERIFY. Both changed once the sources above were verified.
 
 | Entry | File | What to confirm | Primary link |
 |---|---|---|---|
@@ -82,8 +96,8 @@ dated 14 Dec 2026) confirmed to match SEBI's site.
 **Ingested** from your downloads: IA 1,108, RA 2,473, PMS 544 rows (2026-12-14) and brokers 1,477 rows (2026-12-15,
 snapshot `37815415…`), active on the Mumbai project, dated 14 Dec 2026 from each file's title. 13 broker numbers are
 stored with two names (`A | B`): SEBI lists them under different names on different exchanges. Spot-check
-`INZ000157633` (ISS Enterprise / Daily Gong Financial Services) against SEBI's page. Today a made-up number gives
-`SEBI_REG_NOT_FOUND` at MEDIUM only, because this source is unverified; verifying it makes that proof (SCAM).
+`INZ000157633` (ISS Enterprise / Daily Gong Financial Services) against SEBI's page. Before verification a made-up
+number gave `SEBI_REG_NOT_FOUND` at MEDIUM only; now that the source is verified, it is proof (SCAM).
 
 | Entry | What to confirm | Primary link |
 |---|---|---|

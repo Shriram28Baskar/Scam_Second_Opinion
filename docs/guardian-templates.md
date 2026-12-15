@@ -1,4 +1,11 @@
-# WhatsApp template for guardian alerts (owner action: submit for approval)
+# WhatsApp template for guardian alerts
+
+> **Status (2026-12-15): `scam_alert_v2` in English is APPROVED by Meta (UTILITY) and live in Production**
+> (`WHATSAPP_ALERT_TEMPLATE=scam_alert_v2`, `WHATSAPP_ALERT_TEMPLATE_LANGS=en:en`). Guardians outside the 24-hour
+> window get the English template, whatever their language. The **Hindi and Tamil** bodies below are drafted, not yet
+> submitted (they need a native speaker's review first); once Meta approves them, set
+> `WHATSAPP_ALERT_TEMPLATE_LANGS=en:en,hi:hi,ta:ta`. Not yet tested live: an actual outside-window send. Meta's
+> quality rating was still "pending" at approval. Evidence: [progress log](IMPLEMENTATION_PLAN.md), 2026-12-15.
 
 **Why it's needed.** WhatsApp only allows free-form messages within 24 hours of the user's last message
 (the "customer service window"); after that, only an approved template can be sent. A guardian who
@@ -16,7 +23,7 @@ Sources (Meta docs, read 2026-11-29):
 
 Submit it in WhatsApp Manager (or via the Business Management API) **in each language you need**,
 all under the same name. The code sends `language.code` from `WHATSAPP_ALERT_TEMPLATE_LANGS`
-(default `en:en,hi:hi,ta:ta`), so the codes must match what you submit.
+(default `en:en,hi:hi,ta:ta`; Production uses `en:en` until hi/ta are approved), so the codes must match what you submit.
 
 - **Name:** `scam_alert_v2` (set `WHATSAPP_ALERT_TEMPLATE=scam_alert_v2`; it replaced the unsubmitted `v1` draft on 2026-12-14). The name is free: what must match is the five positional parameters and the two quick-reply buttons below
 - **Category:** UTILITY. It is an account alert the user (the elder) asked for, with no promotion.

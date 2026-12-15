@@ -1,6 +1,17 @@
 # Scam Second Opinion: implementation plan (v2, 2026-11-28)
 
-> **Resume here.** This file is versioned in the repo. Read §A (what v2 changes and why), §B (open owner
+> **Current state (2026-12-15): built, deployed and tested live.** For a one-page summary read
+> [STATUS.md](STATUS.md); for a guide to every document, [docs/README.md](README.md). This file is the history: the
+> plan, the owner decisions, and §C, the append-only progress log (its latest rows are the current facts). The
+> "Still blocked" rows and "Resume point" sections at the end of §C are kept as written at the time and are **no
+> longer current**.
+>
+> **Contents:** [§A v2 review](#a-v2-review-research-findings-and-plan-changes) ·
+> [§B owner decisions](#b-owner-decisions-needed-blocking-where-marked) ·
+> [§C progress log](#c-progress-log-update-after-every-step) · [§D sources](#d-sources-consulted-for-v2-2026-11-28) ·
+> [v1 plan](#v1-plan-unchanged-a-above-overrides-it-where-they-conflict)
+
+> **Resume here (original note).** This file is versioned in the repo. Read §A (what v2 changes and why), §B (open owner
 > decisions) and §C (progress log) first. The v1 plan follows unchanged as §0–§7, and §A overrides it
 > wherever they conflict. The spec `spec/SCAM_SECOND_OPINION_SPEC.md` stays the source of truth.
 
@@ -144,6 +155,12 @@ from a verified fact. "PROPOSED" means it needs owner approval (see §B).
   7. Run a real RBI ingest, and a real SEBI ingest from the owner's file.
 
 ## B. Owner decisions needed (blocking where marked)
+
+> **Where these stand (2026-12-15, from the §C log):** B1 done (migrations 0001–0006 applied to the Mumbai project,
+> 2026-12-14); B2 built; B3 decided; B4 still holds (free tier for synthetic and eval data only); B6 done (SEBI
+> files ingested); B9 built as recommended (ADR 0003); B10 resolved as an external pinger every 2 minutes (no
+> per-minute cron on Hobby); B11 done. Open: B4 and B7 before any real user's data; B5 and B8 are not recorded as
+> decided in the log.
 
 | # | Decision | Recommendation | Blocks |
 |---|---|---|---|
@@ -306,6 +323,7 @@ Never paste any value into chat.
 | 2026-12-15 | **Deployed to Vercel production (Hobby), owner-approved step by step.** `https://scam-second-opinion-two.vercel.app` (team `shrithetravelfreak25-4496s-projects`, project `scam-second-opinion`). Applied `docs/proposals/hobby-deploy.md` §2: functions in `bom1` (deployment lists only bom1; `/api/status` `X-Vercel-Id: bom1::bom1`), Node 26.x (`nodejs26.x`), 34 env vars in **Production only** (13 Secret, 21 Config incl. `PRIVACY_CONTACT`; Preview and Development have none; uploaded over stdin from `.env.local`; config values checked byte-exact), Standard Protection (deployment URLs and the team alias redirect to Vercel login; the production domain is public). Not uploaded: `WHATSAPP_ALERT_TEMPLATE` (template in review), `SUPABASE_DB_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `WHATSAPP_BUSINESS_ACCOUNT_ID` (none read by the app). **Found while deploying:** (1) the CLI does not read `.gitignore` and would have uploaded `.env.local2.txt`, `.claude/settings.local.json`, `eval/.cache/` → `.vercelignore` (7afe21e); (2) `TELEGRAM_BOT_TOKEN` held a Cyrillic М (U+041C): every channel route and the tick returned 500 (`lib/channels/telegram.ts` format check, thrown while building shared deps) → fixed in `.env.local`, `getMe` ok; (3) `WHATSAPP_ACCESS_TOKEN` was a temporary token expired 2026-11-30 (Graph 190/463) → owner made a never-expiring System User token (`whatsapp_business_messaging`, `whatsapp_business_management`); (4) the WABA was not subscribed to the app, so Meta delivered no messages → `POST /{waba}/subscribed_apps` (success). Telegram webhook registered (`getWebhookInfo`: no errors). External pinger: cron-job.org, `POST /api/guardian/tick` every 2 min (B10 resolved: external pinger). Meta app published; Privacy Policy URL set. **Live tests (owner, 2026-12-15):** web UI benign → NO_SIGNS_FOUND, stock-tip APK → SCAM (SEBI 2026-12-14); Telegram `/start` + check with buttons and voice; WhatsApp check → SCAM with 3 buttons and a voice reply (logs: check_received → verdict → reply_sent → voice_reply_sent; status callbacks 200). Unauthenticated probes: 403/401. Open: one web check at 15:56 UTC ended CANT_VERIFY with `llm: ERROR` (2.1 s; cause not logged, likely Gemini free-tier limits); bad optional channel config takes down every channel route (design follow-up); Hobby keeps runtime logs ~1 h | Done | Live logs; Graph read-only checks |
 | 2026-12-15 | **WhatsApp alert template live (`scam_alert_v2`, `en`).** Graph API: `APPROVED`, language `en`, UTILITY, 5 body parameters, 2 quick-reply buttons (matches `docs/guardian-templates.md`); quality score not yet rated (Meta: "Quality pending"). `WHATSAPP_ALERT_TEMPLATE=scam_alert_v2` added to Production (Config; 35 vars, Preview/Development 0). `WHATSAPP_ALERT_TEMPLATE_LANGS` changed from `en:en,hi:hi,ta:ta` to **`en:en`** in Production and `.env.local`: the old value would have requested the unsubmitted hi/ta translations, and leaving it unset defaults to en/hi/ta (`lib/server/deps.ts`); with `en:en`, hi/ta guardians get the English template (`parseTemplateLangs` fallback). Redeployed; `/api/status` `alertTemplate: true`, `scripts: false`, all else true, `bom1::bom1`, `nodejs26.x`; unauthenticated probes 401. Effect: guardians outside the 24-hour window can now be alerted on WhatsApp (in English). Not yet tested live: an actual outside-window template send. Parked: hi/ta template translations (owner submits at Meta, then sets `en:en,hi:hi,ta:ta`) | Done | Graph read-only; `/api/status` |
 | 2026-12-15 | **Optional-feature config isolated (follow-up to the deploy's TELEGRAM_BOT_TOKEN 500s), tests first.** `getEnv()` now uses `parseEnvIsolated`: env vars are grouped by optional feature (whatsapp, telegram, alertTemplate, voice, scripts, confirm, guardian, tick, privacy); a malformed value switches its **whole group** off (never half-configured), so the affected route answers 503 "not configured" and unrelated routes keep working; one `env_feature_disabled` log line names the variables, never values. Shared settings (Supabase, `USER_ID_HMAC_KEY`, Gemini keys/models, rate limits, retention) still fail loudly; scripts keep strict `parseEnv`. `TELEGRAM_BOT_TOKEN` is format-checked in the schema with the same regex `TelegramClient` uses (`TELEGRAM_BOT_TOKEN_FORMAT`), so the incident's token is caught at parse time instead of throwing while shared deps are built. `tests/env-isolation.test.ts`: 11 tests incl. real route modules (`/api/check`, WhatsApp GET, Telegram POST, tick) with one feature broken; 3 new mutations (`env-*`). `npm run check` green (750 unit + 59 db); mutation suite 100/100 | Done | `tests/env-isolation.test.ts`; `node scripts/mutation-check.mjs` |
+| — | *(Historical rows below, written before deploy; superseded by the 2026-12-14/15 rows above and by [STATUS.md](STATUS.md).)* | | |
 | — | Still blocked on the owner (Day 5) | Commit approval for Day 5; say "apply" for 0004 (with 0001–0003); submit `scam_alert_v1` per `docs/guardian-templates.md`; choose a scheduler for `/api/guardian/tick` (B10); `.env.local`: `ADDRESS_ENC_KEY`, `WHATSAPP_BUSINESS_NUMBER`, `TELEGRAM_BOT_USERNAME`, `GUARDIAN_TICK_SECRET`, and `WHATSAPP_ALERT_TEMPLATE` once approved; native review of the new hi/ta strings | — |
 | — | Still blocked on the owner (from Day 4) | `.env.local` voice keys (`SARVAM_API_KEY`, `SARVAM_STT_MODEL`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER` from Sarvam's live voice list, `GEMINI_MODEL_STT`, `VOICE_REPLIES`); B7; verify the SEBI source; plus everything below | — |
 | — | Still blocked on the owner (from Day 3) | Commit approval for the work after `382e60b`; create the Supabase project (ap-south-1) and say "apply" for 0001/0002/0003; `.env.local` keys (Gemini, plus `CHECK_TOKEN_KEY` and `OCR_CONFIRM_TIMEOUT_SECONDS` for the confirm question); SEBI IA/RA files (B6) | — |

@@ -1,5 +1,8 @@
 # ADR 0003: Guardian loop and golden hour (spec §7, M5)
 
+> **Status note (2026-12-15, added later; the decision text below is unchanged):** the guardian loop is built as decided here and deployed; the WhatsApp alert template `scam_alert_v2` (`en`) is approved and live. A formal "Accepted"
+> from the owner is not recorded, so the status line stays as written. Current state: [STATUS.md](../STATUS.md).
+
 - Status: Proposed (awaiting owner review)
 - Date: 2026-11-29
 - Scope: onboarding, alert policy, alert dispatch and tracking, re-alerts, "I already paid"

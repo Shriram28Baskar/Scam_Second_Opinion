@@ -1,5 +1,8 @@
 # ADR 0002: Detection pipeline core, and hosted Supabase instead of local Docker
 
+> **Status note (2026-12-15, added later; the decision text below is unchanged):** the detection pipeline is built and deployed, and the app runs on hosted Supabase in Mumbai (`ap-south-1`, migrations 0001–0006 applied 2026-12-14). A formal "Accepted"
+> from the owner is not recorded, so the status line stays as written. Current state: [STATUS.md](../STATUS.md).
+
 - Status: Proposed (awaiting owner review)
 - Date: 2026-11-28
 - Scope: M1 core (text pipeline), parts of M2 (evidence checks), web `/check` fallback

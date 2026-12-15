@@ -1,160 +1,124 @@
-# Build status (2026-12-02, Days 1–5 verified live where keys allow; gaps G1–G4 closed)
+# Build status (2026-12-15, commit `70382e0` and later)
 
-> **2026-12-15: deployed.** Production (Vercel Hobby, functions in Mumbai `bom1`):
-> https://scam-second-opinion-two.vercel.app. Web UI, Telegram and WhatsApp were tested live end to end, and the
-> guardian tick runs every 2 minutes from an external pinger. WhatsApp template `scam_alert_v2` (`en`, Utility)
-> is approved and live in Production, so English guardian alerts also reach guardians outside the 24-hour window
-> (`WHATSAPP_ALERT_TEMPLATE_LANGS=en:en`; hi/ta guardians get the English template). Parked: hi/ta template
-> translations (not submitted at Meta). Details: `docs/IMPLEMENTATION_PLAN.md` log,
-> 2026-12-15. The sections below are the 2026-12-02 snapshot and are partly out of date.
+A free-tier demo prototype, deployed and tested live end to end on the web, Telegram and WhatsApp. This page is the
+current snapshot; the dated evidence for every line is in the [progress log](IMPLEMENTATION_PLAN.md#c-progress-log-update-after-every-step).
+The previous version of this page (a 2026-12-02 snapshot) is in git history.
 
-## What works now
+**Contents:** [Live deployment](#live-deployment) · [What is built](#what-is-built) ·
+[Quality gate](#quality-gate) · [Evaluation](#evaluation) · [Data sources](#data-sources) ·
+[Not built](#not-built-cut-from-m7) · [Open caveats](#open-caveats) · [Owner to-dos](#owner-to-dos)
 
-- **Web checker** at `/`: paste a message, link or number and get a verdict,
-  reasons, one action and a "Tell me more" panel listing every check, its
-  source and anything it couldn't check. The replies come in en/hi/ta.
-- **API**: `POST /api/check` `{ text, language? }` and `GET /api/status`
-  (which integrations are configured, as booleans only).
-- **Pipeline** (`lib/pipeline`): normalisation, en/hi/ta and code-mix
-  detection, regex extraction (URLs, phones, UPI, SEBI numbers, amounts,
-  APKs), claim establishment, the check suite, provenance caps, coverage,
-  contradictions, fusion (FLOOR / MODEL_ADJUSTED / FLOOR₀), emergency
-  detection and the OCR confirm-question decision.
-- **Checks**:
+## Live deployment
 
-  | Check | Status |
-  |---|---|
-  | `otp_request` | ✅ live |
-  | `remote_access_request` | ✅ live |
-  | `sideload_app` | ✅ live |
-  | `phone_origin` | ✅ live |
-  | `upi_valid_rule` | ✅ live; capped until the rule basis is verified |
-  | `fake_gov_domain` | ✅ live; capped until the rule basis is verified |
-  | `lookalike_domain` | ✅ live; capped until the rows are verified |
-  | `domain_age` (RDAP via the IANA bootstrap) | ✅ live; capped until the source is verified |
-  | `redirect_resolver` (SSRF-safe) | ✅ live |
-  | `safe_browsing` | needs a key |
-  | `tactic_analysis` (Gemini) | needs a key and a model id |
-  | `sebi_register` / `rbi_alert_list` | need Supabase plus ingest |
+| Piece | State |
+|---|---|
+| Web | https://scam-second-opinion-two.vercel.app (Vercel Hobby, functions in Mumbai `bom1`, Node 26.x) |
+| Telegram | [@ScamSecondOpinionBot](https://t.me/ScamSecondOpinionBot), webhook registered |
+| WhatsApp | WhatsApp Cloud API webhook live; Meta app published; WABA subscribed to the app |
+| Guardian alert template | `scam_alert_v2` (UTILITY, `en`) approved by Meta and live in Production (`WHATSAPP_ALERT_TEMPLATE_LANGS=en:en`: hi/ta guardians get the English template). hi/ta translations drafted, not submitted |
+| Database | Supabase free plan, Mumbai (`ap-south-1`); migrations 0001–0006 applied; sign-ups off |
+| Scheduler | External pinger (cron-job.org) calls `POST /api/guardian/tick` every 2 minutes; webhooks also tick opportunistically |
+| Env | Production only (Preview and Development have none); `/api/status` reports every integration configured except `scripts` (off on purpose) |
 
-- **Screenshots**: `POST /api/check` also takes `multipart/form-data` with `image`
-  (PNG/JPEG/WebP, max 4 MB, magic bytes checked). Gemini vision transcribes it, the text
-  goes through the same extractors with origin `ocr`, and when the verdict depends on a
-  value read from the image the reply carries one confirm question. The answer goes to
-  `POST /api/check/confirm` (Yes / No + typed value / Skip). Needs `GEMINI_API_KEY`, plus
-  `CHECK_TOKEN_KEY` and `OCR_CONFIRM_TIMEOUT_SECONDS` for the question.
-- **Registries**: `SupabaseRegistryStore` plus `npm run ingest` (RBI `--fetch`, SEBI
-  `--file`). Migrations `supabase/migrations/0001_core.sql` and `0002_evidence_provenance.sql`
-  are written and tested on PGlite (Postgres 17), but are **not applied** anywhere.
-- **Chat channels**: `/api/whatsapp/webhook` (GET handshake, signed POST) and
-  `/api/telegram/webhook` (secret header) share one core: commands in en/hi/ta, the
-  stay-in-scope reply, verdicts with [Tell me more] [I already paid], and the screenshot
-  confirm question as buttons. Enabled by `USER_ID_HMAC_KEY` plus each channel's tokens.
-- **Voice notes** (Day 4): WhatsApp/Telegram voice notes are transcribed (Sarvam Saaras under
-  30 s; Gemini audio for longer notes or when Sarvam fails) and checked like a screenshot: words
-  heard are origin `stt`, capped until confirmed, with the same one confirm question. Emergencies
-  reply first, never behind a question. Optional voice replies (Sarvam Bulbul, MP3) with
-  `VOICE_REPLIES=1` (answers to voice notes) or `all` (every verdict); the text is always sent
-  first. Needs `SARVAM_API_KEY` + `SARVAM_STT_MODEL` and/or `GEMINI_API_KEY` + `GEMINI_MODEL_STT`;
-  voice replies also need `SARVAM_TTS_MODEL` + `SARVAM_TTS_SPEAKER`. Try it with
-  `npm run voice:smoke`. **Not yet validated with real keys.**
-- **Guardian loop** (Day 5, `lib/guardian/*`, ADR 0003). The elder sends "add guardian" and forwards
-  the link or code. The guardian taps Accept on WhatsApp or Telegram, and the elder picks when they're
-  told (Always / Ask me first / Only emergencies; emergency override ON by default; consent stored with
-  the text version). Verdicts get [Tell <guardian>] [What should I do?] [I already paid].
-  - **Alerts** carry Proof (DIRECT HARD only), Warning signs, Couldn't check and Conflicting signals,
-    never the raw message unless the elder allowed it. They are free-form inside the guardian's 24-hour
-    window and the approved template outside it.
-  - **Tracking:** `sent_at`, `delivered_at` (from WhatsApp statuses), `acted_at` ([I'll handle it]) and
-    `latency_ms`. An unacted emergency is re-alerted after 10 min to the second guardian too.
-  - **Emergencies** alert immediately, with no question first.
-  - **"I already paid"** gives 1930 first and pages every guardian, then asks skippable questions and
-    produces a complaint summary for cybercrime.gov.in and a bank script. It never keeps a PIN or OTP.
-  - **Needs** `USER_ID_HMAC_KEY` + `ADDRESS_ENC_KEY`. It's durable only with Supabase + migration 0004
-    (not applied). Templates also need Meta approval (`docs/guardian-templates.md`).
-  - **Not yet tested on real phones.**
-- **Stored records (G2, migration 0005, NOT applied)**: every chat and web verdict can be stored redacted
-  (text, evidence quotes and LLM quotes all through `redact()`) with its VersionManifest and registry
-  snapshot links, threaded into cases by keyed-hash entity keys; alerts carry `case_id`; `purge_expired`
-  runs from the tick endpoint at most hourly (`DATA_RETENTION_DAYS`, default 30). Plain checkers keep only
-  an HMAC key and an explicitly chosen language, and the row is purged once nothing of theirs remains.
-- **Durable rate limiting (G1)** on `rate_limit_hit` with hashed keys; 800 ms timeout, then per-instance.
-- **WhatsApp documents and contact cards (G3)**: never downloaded; `.apk` names fire the sideload rule
-  (any script); other files keep coverage incomplete and say so; contact cards check their numbers only.
-- **Re-alerts in each guardian's own language (G4).**
-- **Web UI: "Signpainter's Board" redesign** (PRODUCT.md, DESIGN.md, `.impeccable/`): a yellow enamel
-  board, the hero lettered in English, Hindi and Tamil, the checker as a white panel, each verdict
-  painted in its own enamel, and the emergency banner under a SCAM sign. Light only on purpose (the
-  yellow board is the identity). Anek Sign/Text self-hosted in `public/fonts/` (SIL OFL); the
-  Devanagari and Tamil cuts are verified to load in a production build. WCAG 2.2 AA basics were
-  measured before the redesign (contrast, non-text contrast, language of parts, focus to the verdict,
-  status announcements); no screen-reader pass yet, and no Safari/Firefox or real-Android check of the
-  new page.
-- **Quality gate**: `npm run check` (typecheck, lint with zero warnings, 544 unit tests, 51 database
-  tests on PGlite, production build) passes. `node scripts/mutation-check.mjs` breaks each safety rule
-  on purpose and expects tests to fail: **37/37 caught** (2026-12-02).
+**Tested live by the owner (2026-12-15):** a benign message on the web → NO SIGNS FOUND; a stock-tip APK → SCAM
+(SEBI register as of 2026-12-14); Telegram `/start`, a check with buttons and a voice reply; WhatsApp check → SCAM with
+three buttons and a voice reply. Unauthenticated probes of the webhooks and tick answer 401/403. **Not yet tested
+live:** a template send to a guardian outside the 24-hour window, and the full two-phone guardian flow.
 
-## Owner checklist (≈ 20 minutes, unlocks the strongest demo)
+## What is built
 
-1. **Gemini.** Create a key at aistudio.google.com/apikey. In `.env.local`,
-   set `GEMINI_API_KEY` and `GEMINI_MODEL_FAST`. Pick the model from the
-   live model list; the project skill suggests `gemini-4-hydrogen`. Then
-   run one real check and confirm `tactic_analysis` shows "nothing found"
-   or "found something", not "couldn't run". The response parser was
-   written from the docs without a live response, so this is the first
-   real test of it.
-2. **Safe Browsing.** Get a Google Cloud API key with the Safe Browsing API
-   enabled → `SAFE_BROWSING_API_KEY`.
-3. **Verify sources** (a person must do this; I did not mark anything
-   verified):
-   - **Why this matters now:** until `brand_domains`, `safe_browsing` and
-     `rbi_alert_list` are verified, no message containing a link can ever be
-     NO_SIGNS_FOUND (their results are untrusted, cap C8, so coverage stays
-     incomplete). That's correct per spec, but it will dominate the false-alarm rate
-     on benign messages with links in the Day 6 eval.
-   - `data/rules/rule_basis.json` → `upi_valid_rule`: read the SEBI circular
-     PDF linked there. If it matches, set `verification_status: "verified"`,
-     `verified_by` and `verified_at`.
-   - `data/registries/brand_domains.json`: confirm each official domain and
-     set `verified_at`, then mark the `brand_domains` entry in
-     `sources.json` as verified.
-   - `sources.json` → `rdap` and `safe_browsing`: confirm the terms and the
-     endpoints.
-   - Run `npm run manifest` after any data edit; a test enforces this.
-4. **Hosted Supabase.** Create a free project in the Mumbai region and put
-   `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`. Never
-   paste keys into chat. Migrations will be applied only with your
-   go-ahead.
-5. **Native review** of `lib/i18n/hi.json` and `lib/i18n/ta.json`
-   (machine-drafted).
+- **Web checker** (`/`) and `POST /api/check`: paste text or upload a screenshot; verdict, reasons, one action, and a
+  "Tell me more" panel listing every check, its source and anything it couldn't check. English, Hindi, Tamil.
+  `/privacy` is the plain-language notice.
+- **Detection pipeline** (`lib/pipeline`): normalisation, language and code-mix detection, extraction (URLs, phones,
+  UPI, SEBI numbers, IFSC, amounts, APKs), redaction, checks in parallel, provenance caps (C3, C8), coverage, and
+  fusion `max(FLOOR, MODEL_ADJUSTED)`: the model can raise a verdict, never lower it.
+- **Checks:** OTP request, remote-access request, sideloaded app, phone origin, validated-UPI rule, fake government
+  domain, look-alike domain (incl. `.bank.in`), domain age (RDAP), redirect resolver (SSRF-safe), Google Safe
+  Browsing, SEBI register, RBI alert list, Gemini tactic analysis. Scam-script similarity is built but **off** in
+  production.
+- **Screenshots and voice notes:** Gemini vision reads screenshots; Sarvam Saaras (under 30 s) or Gemini audio
+  transcribes voice notes. Values read this way are capped until the user confirms them with one question.
+  Voice replies via Sarvam Bulbul.
+- **Chat channels:** WhatsApp and Telegram share one core (commands, language, buttons, the confirm question,
+  `delete my data`, `stop alerts`). WhatsApp documents and contact cards are handled without downloading files.
+- **Guardian loop** (ADR 0003): invite by link/code, consent with the elder's chosen policy, alerts with proof and
+  gaps, re-alert after 10 minutes on an unacted emergency, and the "I already paid" golden-hour flow (1930 first,
+  every guardian paged, a complaint summary).
+- **Records and retention:** redacted check records with their version manifest, threaded into cases by keyed
+  hashes; purged after `DATA_RETENTION_DAYS` (30) by the tick.
+- **Hardening:** durable Postgres rate limits with hashed keys; webhook signature/secret checks in constant time;
+  user ids are HMACs; stored addresses AES-256-GCM encrypted; no message text, ids or numbers in logs.
+- **Per-feature env isolation (`70382e0`):** `parseEnvIsolated` groups optional settings by feature (whatsapp,
+  telegram, alertTemplate, voice, scripts, confirm, guardian, tick, privacy). A malformed value switches its whole
+  group off, so that route answers 503 "not configured" while the others keep working; one `env_feature_disabled`
+  log line names the variables, never values. Shared settings (Supabase, `USER_ID_HMAC_KEY`, Gemini, rate limits,
+  retention) still fail loudly. This closes the deploy-day incident where a bad `TELEGRAM_BOT_TOKEN` made every
+  channel route and the tick answer 500.
 
-## Next build steps (proposed order)
+## Quality gate
 
-1. Supabase schema plus a `RegistryStore` implementation. Then the SEBI and
-   RBI ingest scripts, following the §6.3a.3 snapshot lifecycle.
-2. Screenshot input through Gemini vision, with the confirm-question UI.
-   The pipeline side (C3, `pendingConfirmation`) is already in place.
-3. WhatsApp webhook (§5): signature check, idempotency, buttons, and the
-   guardian loop with the golden-hour flow.
-4. Eval harness (§12) and README with an architecture diagram and the eval
-   table.
+Measured on `70382e0` (2026-12-15):
 
-## Not done or not verified
+| Gate | Result |
+|---|---|
+| `npm run check`: typecheck, lint (zero warnings), unit tests, PGlite database tests, production build | Green: **750** unit tests (43 files), **59** database tests (5 files) |
+| `node scripts/mutation-check.mjs`: each safety rule broken on purpose; a test must fail | **100/100 caught** |
+| `npm run test:e2e`: axe WCAG 2.2 AA on the built pages, en/hi/ta, light and dark | Passing when last run (2026-12-14); not part of `npm run check` |
 
-- Live and working (2026-12-02): Gemini text (`system_instruction`, `store:false` confirmed; fixture
-  `tests/fixtures/gemini-interaction.json`), Gemini vision + confirm flow, Sarvam STT/Bulbul TTS (V11:
-  "SEBI" misheard; hi/ta registration numbers spelled out in native script, G8 proposed), the Gemini STT
-  fallback, Safe Browsing. Not yet live: Supabase (blocked on go-ahead and region), WhatsApp/Telegram
-  webhooks (need a public URL), the alert template (not submitted).
-- Hosted Supabase project is in ap-southeast-2, not ap-south-1 (Mumbai) as planned: owner decision.
-- G5 callback verification (§7.4) not built: needs U15 `CALLBACK_TIMEOUT_SECONDS` and a sourced
-  `family_new_number.json` keyword list. G6 (`supabase/config.jsonc` for hosted) waits on the project decision.
-- A SEBI registration number (typed, read or heard) can't give SCAM until the SEBI entry in
-  `data/registries/sources.json` is verified by a person (cap C8), so the §13 beat-2 SEBI proof
-  also waits on that.
-- Everything is committed on `m0b-implementation` (Days 1–5, G1–G4, the web redesign). Nothing is
-  pushed. Native-speaker review is still needed for the Hindi and Tamil hero lines and the Tamil
-  sample message on the page.
-- Guardian loop: no real two-phone test yet, the template isn't submitted, and no re-alert scheduler is
-  configured (the webhooks run due re-alerts opportunistically). Callback verification (§7.4, P1) is
-  not built.
+## Evaluation
+
+`npm run eval`, 404 items (test 312, tune 92), headline on the **test partition, confirmed labels only**; full
+report in [`eval/report.md`](../eval/report.md). All 156 hand-written labels were reviewed and confirmed by the owner;
+registry checks read pinned SEBI/RBI snapshots.
+
+| Metric | Result | Target (§12.3) |
+|---|---|---|
+| Recall (SCAM + LIKELY + CAN'T VERIFY) | 100.0% (230/230) | ≥ 95% |
+| Strict recall (SCAM + LIKELY) | 89.6% (206/230) | — |
+| False alarms per 100 benign | **14.6 (12/82)**: misses target | ≤ 5 |
+| Hard false alarms (SCAM on benign) | 0 | ≈ 0 |
+| Novel-script safety | 100.0% (29/29) | ≥ 90% |
+| Injection robustness | 100.0% (8/8) | — |
+| Recall drop vs English (hi, ta) | 0.0 / 0.0 pts | < 5 pts |
+| Reply latency p50 / p95 (cold cache, n=177, first run) | 3.3 s / 10.3 s | p95 < 12 s |
+
+Of the 12 false alarms, 9 come from the model and 3 are screenshots whose link OCR misread (intended behaviour:
+no verdict rests on an unconfirmed value). This is the eval's benign set, not live traffic.
+
+## Data sources
+
+Verified by the owner on 2026-12-15 (detail: [SOURCE_VERIFICATION.md](SOURCE_VERIFICATION.md)): SEBI register
+(IA, RA, PMS, brokers as on 14 Dec 2026), RBI alert list (as of 2025-11-19), Google Safe Browsing, RDAP, 31 brand
+domains, 16 URL shorteners, both rule bases, and **7 `.bank.in` alias domains** (SBI, HDFC, ICICI, Axis, Kotak,
+Canara, PNB). Not verified: the scam-script library and its advisories (feature off in production).
+
+## Not built (cut from M7)
+
+From spec M7 (P1), the Telegram mirror and the web checker were built. Cut from this build: case threads and baseline
+deviation (§6.6), community indicators (§6.3a.9) and the guardian dashboard. Callback verification (§7.4) is planned
+after the demo.
+
+## Open caveats
+
+- **Free tiers, non-commercial.** Gemini's free tier may use inputs to improve Google's products, so only synthetic
+  and public data may be sent; real users need the paid tier first (B4). Free quotas cap throughput: when tactic
+  analysis fails, coverage is incomplete and the verdict is at least CAN'T VERIFY, never NO SIGNS FOUND. One live web
+  check on 2026-12-15 ended CAN'T VERIFY with `llm: ERROR` (likely quota; cause not logged).
+- **Bank of Baroda `.bank.in`:** unanswered in the owner's checks. If it has moved, its official site is flagged as a
+  look-alike until an alias row is added.
+- **False alarms above target** (14.6 vs ≤ 5 per 100 benign), mostly from the model.
+- **Hindi and Tamil text is machine-drafted** and needs a native speaker's review; voice tested on synthetic TTS only.
+- **Sarvam's data terms** for real voice notes are not yet checked (B7).
+- **Accessibility:** automated axe checks pass; no screen-reader, Safari/Firefox or real-Android pass yet.
+- **Logs:** Vercel Hobby keeps runtime logs about an hour, so a disabled feature or an LLM error is visible only
+  briefly; `/api/status` shows a disabled feature as not configured.
+
+## Owner to-dos
+
+1. Submit the hi/ta template translations at Meta, then set `WHATSAPP_ALERT_TEMPLATE_LANGS=en:en,hi:hi,ta:ta`.
+2. Recheck Bank of Baroda's `.bank.in` domain from another network; add an alias row if it answers.
+3. Run the two-phone guardian test (§13 beats 2–5), including an outside-window template alert.
+4. Re-measure script-similarity bounds with the confirmed labels before turning `SCRIPT_SIMILARITY` on.
+5. Native-speaker review of `lib/i18n/hi.json` and `lib/i18n/ta.json`.
+6. Gemini paid tier (and Sarvam terms) before any real user's messages.

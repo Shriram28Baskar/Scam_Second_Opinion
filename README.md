@@ -9,10 +9,26 @@ a ready-to-file complaint, and every guardian paged.
 > One-sentence demo: *Amma forwarded a fake SEBI stock-tips group in Tamil, the bot proved the registration number
 > wasn't on SEBI's list, and her daughter got an alert seconds later.*
 
-**Status: a free-tier demo prototype.** It runs on free tiers only (Gemini API, Vercel Hobby, Supabase free plan) and has
-been tested only with synthetic and public data. Google may use what is sent to the Gemini free tier to improve its
-products, so this deployment must not receive real private messages. Real public traffic would need Gemini's paid tier
-first (see [Limitations](#limitations)).
+## Live demo
+
+| | |
+|---|---|
+| **Web checker** | https://scam-second-opinion-two.vercel.app |
+| **Telegram** | [@ScamSecondOpinionBot](https://t.me/ScamSecondOpinionBot) |
+| **WhatsApp** | WhatsApp Cloud API bot, live; guardian alert template `scam_alert_v2` (`en`) approved and live (hi/ta translations not yet submitted) |
+| **Hosting** | Vercel Hobby, functions in Mumbai (`bom1`); Supabase free plan in Mumbai (`ap-south-1`) |
+| **Current state** | [docs/STATUS.md](docs/STATUS.md) |
+
+> [!WARNING]
+> **A free-tier, non-commercial demo prototype.** It runs on free tiers only (Gemini API, Vercel Hobby, Supabase free
+> plan, Google Safe Browsing's non-commercial terms) and has been tested only with synthetic and public data. Google
+> may use what is sent to the Gemini free tier to improve its products, so **do not send real private messages,
+> OTPs, account numbers or anyone else's data**. Free quotas run out; when they do, replies say what couldn't be
+> checked. Real public traffic would need paid tiers first (see [Limitations](#limitations)).
+
+**Contents:** [How we decide](#how-we-decide) · [Architecture](#architecture) · [Project structure](#project-structure) ·
+[Evaluation](#evaluation) · [Running it](#running-it) · [Testing](#testing) · [Security and privacy](#security-and-privacy) ·
+[Limitations](#limitations) · [Documentation](#documentation)
 
 ---
 
@@ -75,9 +91,40 @@ flowchart LR
   and alerts. Every table is service-role only (anon/authenticated revoked), tested on PGlite.
 - **Gemini** (Interactions API, `store:false`): tactic analysis, screenshot reading, long voice notes. **Sarvam**:
   speech-to-text under 30 s and voice replies.
-- Code map: `lib/pipeline` (extract → checks → fusion → reply), `lib/channels` (WhatsApp/Telegram core),
-  `lib/guardian` (consent, alerts, golden hour), `lib/registry` (SEBI/RBI ingest), `lib/eval` (the eval harness),
-  `supabase/migrations` 0001–0006.
+- Where each part lives: see [Project structure](#project-structure).
+
+## Project structure
+
+```text
+app/                     Next.js App Router
+  page.tsx, Checker.tsx  the web checker (/)
+  privacy/               the plain-language privacy notice (/privacy)
+  api/check/             POST /api/check (text or screenshot) and /api/check/confirm
+  api/whatsapp/webhook/  WhatsApp Cloud API webhook (GET handshake, signed POST)
+  api/telegram/webhook/  Telegram webhook (secret header)
+  api/guardian/tick/     re-alerts and retention, called by an external pinger
+  api/status/            which integrations are configured (booleans only)
+lib/
+  pipeline/              normalise → extract → redact → checks → provenance caps → fusion → reply
+  channels/              WhatsApp and Telegram clients and the shared chat core
+  guardian/              consent, alert policy, alerts, re-alerts, "I already paid"
+  registry/              SEBI and RBI ingest (snapshot lifecycle, spec §6.3a.3)
+  voice/                 Sarvam STT/TTS and the Gemini audio fallback
+  llm/                   Gemini providers (text, vision, embeddings), primary + fallback model
+  scripts/               scam-script library and similarity matcher (off in production)
+  eval/                  the evaluation harness (spec §12)
+  security/              redaction, SSRF-safe fetching, confirm tokens, capped reads
+  server/                wiring: deps from env, handlers, rate limits, records, retention
+  i18n/                  en / hi / ta strings
+  env.ts                 env validation, incl. per-feature isolation (parseEnvIsolated)
+data/                    curated, hash-pinned data: registries, brand domains, rules, keywords, scripts, sources
+eval/                    dataset (404 items), frozen split, pinned registry snapshots, review sheet, report.md
+supabase/migrations/     0001–0006: core, evidence provenance, chat sessions, guardian, check records, scripts
+scripts/                 ingest, eval, mutation check, manifest, Telegram webhook setup, voice smoke test
+tests/                   unit tests (Vitest), db/ (PGlite), e2e/ (Playwright + axe)
+spec/                    the product and engineering spec (source of truth)
+docs/                    status, plan and progress log, source verification, templates, ADRs, proposals
+```
 
 ## Evaluation
 
@@ -155,6 +202,18 @@ npm run dev                      # http://localhost:3000
 
 `/api/status` reports which integrations are configured, as booleans only.
 
+## Testing
+
+State on commit `70382e0` (2026-12-15):
+
+- `npm run check` is green: typecheck, lint with zero warnings, **750 unit tests** and **59 database tests** (PGlite,
+  Postgres 17), production build.
+- `node scripts/mutation-check.mjs`: **100/100 mutations caught**. Each one breaks a safety rule on purpose (the
+  AI can't lower a verdict, redaction, guardian consent, the 24-hour window, rate-limit hashing, env isolation, …)
+  and a named test must fail.
+- `npm run test:e2e`: axe WCAG 2.2 AA checks on the built pages in en/hi/ta, light and dark (14/14 when last run).
+- Offline and deterministic: providers are faked in tests; no test calls a live API.
+
 ### Re-alerts and retention on Vercel Hobby
 
 Vercel Hobby only allows daily cron jobs, so there is no per-minute schedule in this repo. Two things drive
@@ -166,6 +225,7 @@ Vercel Hobby only allows daily cron jobs, so there is no per-minute schedule in 
    `POST https://<your-app>/api/guardian/tick` with `Authorization: Bearer <GUARDIAN_TICK_SECRET>`.
 
 Without the pinger, a re-alert waits for the next incoming message, and retention runs only when something ticks.
+The live deployment uses cron-job.org, every 2 minutes.
 
 ## Security and privacy
 
@@ -174,6 +234,11 @@ Without the pinger, a re-alert waits for the next incoming message, and retentio
   encrypted under `ADDRESS_ENC_KEY`.
 - Webhooks verify Meta's HMAC signature (constant time) and Telegram's secret header; URL fetches are SSRF-safe
   (private ranges blocked, redirect budget); rate limits are durable in Postgres.
+- **One bad setting can't take the service down.** Optional settings are validated per feature
+  (`parseEnvIsolated` in `lib/env.ts`): a malformed value for one channel or feature (say `TELEGRAM_BOT_TOKEN`)
+  switches only that feature off, and its route answers 503 "not configured" while `/api/check`, the other channel and
+  the tick keep working. The log names the variable, never its value. Shared settings (Supabase, `USER_ID_HMAC_KEY`,
+  Gemini, rate limits) still fail loudly.
 - Plain-language notice: [`/privacy`](app/privacy/page.tsx). `delete my data` and `stop alerts` work in chat.
 
 ### Compromise runbooks
@@ -202,9 +267,10 @@ Rotate in the provider's console first, then update `.env.local` / Vercel env an
 - **Sources verified by the owner on 2026-12-15** (SEBI, RBI, Safe Browsing, RDAP, brand domains, URL shorteners and
   both rule bases), so their evidence can prove a scam and a harmless link can reach NO SIGNS FOUND. The registers are
   loaded (SEBI IA, RA, PMS and broker lists as on 14 Dec 2026; RBI's alert list as of 2025-11-19). A broker that SEBI
-  lists under two names (one per exchange) matches either name. Six banks' new `.bank.in` domains were verified by
-  the owner on 2026-12-15; PNB and Bank of Baroda did not answer, and if they have moved to `.bank.in`, their new
-  sites would be flagged as look-alikes (docs/SOURCE_VERIFICATION.md §1). The scam-script library is still unverified.
+  lists under two names (one per exchange) matches either name. **Seven banks' `.bank.in` domains are verified**
+  (SBI, HDFC, ICICI, Axis, Kotak, Canara and PNB's `pnb.bank.in`, 2026-12-15). Only Bank of Baroda did not answer:
+  if it has moved to `.bank.in`, its new site would be flagged as a look-alike until an alias row is added
+  ([docs/SOURCE_VERIFICATION.md](docs/SOURCE_VERIFICATION.md) §1). The scam-script library is still unverified.
 - **False alarms above target**: 14.6 per 100 benign on the eval set with pinned registry snapshots (target ≤ 5);
   9 of the 12 come from the model (see Evaluation). Not measured on live traffic.
 - **Hindi and Tamil text is machine-drafted** and needs a native speaker's review.
@@ -212,10 +278,26 @@ Rotate in the provider's console first, then update `.env.local` / Vercel env an
   verification (§7.4) is planned after the demo.
 - **Voice:** spoken SEBI numbers in Hindi/Tamil are read only in the spellings measured so far, and always need
   confirmation; no real screen-reader pass has been done (automated axe checks pass).
-- The WhatsApp alert template must be approved by Meta before alerts can reach a guardian outside the 24-hour window.
+- **WhatsApp alert template:** `scam_alert_v2` (`en:en`) is approved and live in Production, so guardians outside the
+  24-hour window are alerted in English. The Hindi and Tamil translations are drafted
+  ([docs/guardian-templates.md](docs/guardian-templates.md)) but not yet submitted; hi/ta guardians get the English
+  template meanwhile. An outside-window send has not yet been tested live.
 
-## Docs
+## Documentation
 
-[Spec](spec/SCAM_SECOND_OPINION_SPEC.md) · [Implementation plan and log](docs/IMPLEMENTATION_PLAN.md) ·
-[Status](docs/STATUS.md) · [Source verification](docs/SOURCE_VERIFICATION.md) ·
-[Guardian templates](docs/guardian-templates.md) · [Design](DESIGN.md)
+| Document | What it covers |
+|---|---|
+| [PRODUCT.md](PRODUCT.md) | Who it's for, positioning, product principles |
+| [DESIGN.md](DESIGN.md) | The web design system ("Signpainter's Board"): colour, type, components |
+| [spec/SCAM_SECOND_OPINION_SPEC.md](spec/SCAM_SECOND_OPINION_SPEC.md) | The full product and engineering spec: the source of truth |
+| [docs/README.md](docs/README.md) | Guide to the `docs/` folder: what each file is for and its status |
+| [docs/STATUS.md](docs/STATUS.md) | Current state: what's live, test and eval numbers, open caveats |
+| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | The build plan and the dated progress log of every step |
+| [docs/SOURCE_VERIFICATION.md](docs/SOURCE_VERIFICATION.md) | How each data source and rule basis was verified by a person |
+| [docs/guardian-templates.md](docs/guardian-templates.md) | The WhatsApp guardian alert template (text, parameters, buttons) |
+| [docs/adr/0001-m0a-toolchain.md](docs/adr/0001-m0a-toolchain.md) | ADR 0001: toolchain and project foundation |
+| [docs/adr/0002-detection-pipeline-and-hosted-supabase.md](docs/adr/0002-detection-pipeline-and-hosted-supabase.md) | ADR 0002: detection pipeline and hosted Supabase |
+| [docs/adr/0003-guardian-loop.md](docs/adr/0003-guardian-loop.md) | ADR 0003: guardian loop and golden hour |
+| [docs/proposals/hobby-deploy.md](docs/proposals/hobby-deploy.md) | Free-tier deploy settings (approved and applied) |
+| [docs/proposals/script-similarity-bounds.md](docs/proposals/script-similarity-bounds.md) | Script-similarity bounds (applied; feature off in production) |
+| [eval/report.md](eval/report.md) | The full evaluation report |

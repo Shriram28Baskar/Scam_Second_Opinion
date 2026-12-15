@@ -4,6 +4,11 @@ Status: **Option 2 bounds APPLIED, feature still off (owner decision 2026-12-15)
 now has STRONG ≥ 0.92 and MEDIUM ≥ 0.88 (`script-similarity-1.1.0`), and `SCRIPT_SIMILARITY` stays `off` in production
 until the owner finishes the benign label review and the bounds are re-measured (option 3). Drafted 2026-12-15.
 
+> **Update (2026-12-15, later):** the owner's label review is done (156 labels confirmed, 0 dropped; see the
+> [progress log](../IMPLEMENTATION_PLAN.md)). What remains is step 3 below: re-run this measurement with the confirmed
+> labels, then decide whether to turn `SCRIPT_SIMILARITY` on. The caveat about `pending:owner` labels below no longer
+> applies.
+
 ## How this was measured
 
 `node --import ./scripts/ts-hooks.mjs scripts/tune-similarity.mts`, after `npm run eval` filled the embedding cache.
